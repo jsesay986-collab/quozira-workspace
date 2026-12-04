@@ -6,9 +6,11 @@ import {
   CalendarDays,
   ChevronDown,
   ClipboardCheck,
+  FolderKanban,
   LayoutDashboard,
   Megaphone,
   MessageCircleMore,
+  MessageSquareText,
   Search,
   Settings,
   Users,
@@ -22,6 +24,8 @@ export const instant = false;
 const mainNav = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "My Schedule", href: "/schedule", icon: CalendarDays },
+  { label: "Projects", href: "/projects", icon: FolderKanban },
+  { label: "Messages", href: "/messages", icon: MessageSquareText },
   { label: "Employees", href: "/employees", icon: Users, roles: ["administrator", "manager", "supervisor"] },
   { label: "Conversations", href: "/conversations", icon: MessageCircleMore, roles: ["administrator", "manager", "supervisor"] },
 ];
@@ -34,7 +38,7 @@ const managementNav = [
 
 const workspaceNav = [
   { label: "Tasks", href: "/tasks", icon: ClipboardCheck, roles: ["administrator", "manager", "supervisor"] },
-  { label: "Announcements", href: "/announcements", icon: Megaphone, roles: ["administrator", "manager", "supervisor"] },
+  { label: "Announcements", href: "/announcements", icon: Megaphone },
   { label: "Notifications", href: "/notifications", icon: Bell, roles: ["administrator", "manager", "supervisor"] },
   { label: "Tawk.to", href: "https://dashboard.tawk.to", icon: ExternalLink, external: true },
 ];

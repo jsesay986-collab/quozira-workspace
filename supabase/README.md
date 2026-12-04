@@ -62,3 +62,16 @@ Never add this key to a `NEXT_PUBLIC_` variable, browser code, source control, o
 2. In QUOZIRA WORKSPACE, open **My Schedule** and use **Add a shift** to assign an employee a shift. Shift start/end values are converted from the manager's local browser time to UTC in the database; dates display in each viewer's local timezone.
 3. Invite each worker separately as an agent in Tawk.to. Workspace access does not automatically grant Tawk.to access.
 4. Employees can select **Tawk.to** from the workspace or their dashboard to open `https://dashboard.tawk.to` in a new tab. They sign in using the agent account you created in Tawk.to.
+
+## Projects and employee communication
+
+1. Apply `supabase/migrations/202612040002_workspace_projects_messaging.sql` using Supabase **SQL Editor**.
+2. Administrators and managers can create projects from **Projects** and assign them to active employees. Employees see only projects assigned to their own account.
+3. Active workspace members can use **Messages** for private messages. Employees can message administrators, managers, and supervisors; managers can message employees.
+4. Administrators, managers, and supervisors can post **Announcements**, which are visible to all active workspace members.
+5. To send email copies from Messages or Announcements, configure a Resend account with a verified sending domain, then add these server-only variables in Vercel:
+   - `RESEND_API_KEY`: the private Resend API key.
+   - `RESEND_FROM_EMAIL`: a sender address on the verified domain, such as `Quozira Workspace <notifications@your-domain.com>`.
+6. Redeploy after adding the variables. If they are not set, in-app messages and announcements still work, while email delivery reports that setup is missing.
+
+Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts must still be invited separately in Tawk.to; the workspace link opens the Tawk.to agent dashboard but cannot create or grant Tawk.to accounts.
