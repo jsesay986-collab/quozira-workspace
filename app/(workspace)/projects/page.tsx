@@ -1,4 +1,5 @@
 import { FolderKanban } from "lucide-react";
+import { ProjectCard } from "@/app/(workspace)/projects/project-card";
 import { ProjectForm } from "@/app/(workspace)/projects/project-form";
 import { requireUser } from "@/lib/auth";
 
@@ -7,6 +8,7 @@ export const instant = false;
 export default async function ProjectsPage() {
   const { supabase, profile } = await requireUser();
   const canManage = profile.role === "administrator" || profile.role === "manager";
+  const canViewAll = ["administrator", "manager", "supervisor"].includes(profile.role);
 
   const [projectsResult, assignmentsResult, employeesResult] = await Promise.all([
     supabase
@@ -14,7 +16,7 @@ export default async function ProjectsPage() {
       .select("id, title, description, due_date, status, created_at")
       .order("created_at", { ascending: false }),
     supabase.from("workspace_project_assignments").select("project_id, employee_profile_id"),
-    canManage
+    canViewAll
       ? supabase
           .from("employees")
           .select("profile_id")
@@ -36,12 +38,6 @@ export default async function ProjectsPage() {
   const profileNames = new Map(
     (profilesResult.data ?? []).map((person) => [person.id, person.full_name ?? "Employee"]),
   );
-  const assignmentsByProject = new Map<string, string[]>();
-  for (const assignment of assignmentsResult.data ?? []) {
-    const names = assignmentsByProject.get(assignment.project_id) ?? [];
-    names.push(profileNames.get(assignment.employee_profile_id) ?? "Employee");
-    assignmentsByProject.set(assignment.project_id, names);
-  }
   const loadError =
     projectsResult.error?.message ??
     assignmentsResult.error?.message ??
@@ -53,10 +49,10 @@ export default async function ProjectsPage() {
       <div className="mb-6">
         <p className="text-sm font-semibold text-[#087f71]">Workspace</p>
         <h1 className="mt-1 text-2xl font-bold text-[#102a43]">
-          {canManage ? "Projects" : "My projects"}
+          {canViewAll ? "Projects" : "My projects"}
         </h1>
         <p className="mt-1 text-sm text-[#627d98]">
-          {canManage
+          {canViewAll
             ? "Create projects and assign them to active employees."
             : "Only projects assigned to your account appear here."}
         </p>
@@ -84,27 +80,37 @@ export default async function ProjectsPage() {
         </section>
       ) : (
         <section className="grid gap-4 md:grid-cols-2">
-          {projectsResult.data?.map((project) => (
-            <article key={project.id} className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="font-bold text-[#102a43]">{project.title}</h2>
-                <span className="rounded-full bg-[#e8f7f4] px-2.5 py-1 text-xs font-semibold capitalize text-[#087f71]">
-                  {project.status.replace("_", " ")}
-                </span>
-              </div>
-              {project.description && (
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{project.description}</p>
-              )}
-              {canManage && (
-                <p className="mt-3 text-sm text-[#627d98]">
-                  Assigned to: {(assignmentsByProject.get(project.id) ?? []).join(", ") || "No one yet"}
+          {projectsResult.data?.map((project) => {
+            const assignedProfileIds = (assignmentsResult.data ?? [])
+              .filter((assignment) => assignment.project_id === project.id)
+              .map((assignment) => assignment.employee_profile_id);
+            return canManage ? (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                employees={employeeProfileIds.map((id) => ({
+                  profileId: id,
+                  name: profileNames.get(id) ?? "Employee",
+                }))}
+                assignedProfileIds={assignedProfileIds}
+              />
+            ) : (
+              <article key={project.id} className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-bold text-[#102a43]">{project.title}</h2>
+                  <span className="rounded-full bg-[#e8f7f4] px-2.5 py-1 text-xs font-semibold capitalize text-[#087f71]">
+                    {project.status.replace("_", " ")}
+                  </span>
+                </div>
+                {project.description && (
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{project.description}</p>
+                )}
+                <p className="mt-4 text-xs text-[#829ab1]">
+                  {project.due_date ? `Due ${new Date(`${project.due_date}T00:00:00`).toLocaleDateString()}` : "No due date"}
                 </p>
-              )}
-              <p className="mt-4 text-xs text-[#829ab1]">
-                {project.due_date ? `Due ${new Date(`${project.due_date}T00:00:00`).toLocaleDateString()}` : "No due date"}
-              </p>
-            </article>
-          ))}
+              </article>
+            );
+          })}
         </section>
       )}
     </div>

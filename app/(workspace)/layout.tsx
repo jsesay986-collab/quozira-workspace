@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
+import { WorkspaceLiveUpdates } from "@/app/(workspace)/workspace-live-updates";
+import { TawkWidget } from "@/app/(workspace)/tawk-widget";
 
 export const instant = false;
 
@@ -97,7 +99,12 @@ function NavGroup({
 }
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
-  const { profile } = await requireUser();
+  const { supabase, user, profile } = await requireUser();
+  const { count: unreadCount, error: messageCountError } = await supabase
+    .from("workspace_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("recipient_profile_id", user.id)
+    .is("read_at", null);
   const role = profile.role as WorkspaceRole;
   const initials = (profile.full_name ?? "Employee")
     .split(" ")
@@ -105,6 +112,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     .join("")
     .slice(0, 2)
     .toUpperCase();
+  const tawkPropertyId = process.env.NEXT_PUBLIC_TAWK_PROPERTY_ID ?? "";
+  const tawkWidgetId = process.env.NEXT_PUBLIC_TAWK_WIDGET_ID ?? "";
+  const tawkIdsAreValid =
+    /^[a-f\d]{24}$/i.test(tawkPropertyId) &&
+    /^[a-z\d_-]{1,64}$/i.test(tawkWidgetId);
 
   return (
     <div className="flex min-h-screen bg-[#f4f7f8] text-[#102a43]">
@@ -141,9 +153,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
               className="h-10 w-full rounded-lg border border-[#d9e2ec] bg-[#f8fafb] pl-10 pr-3 text-sm outline-none focus:border-[#087f71]"
             />
           </div>
-          <button aria-label="Notifications" className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#486581] hover:bg-[#f0f4f7]">
-            <Bell size={20} />
-          </button>
+          <WorkspaceLiveUpdates
+            userId={user.id}
+            unreadCount={unreadCount ?? 0}
+            setupError={messageCountError?.message ?? null}
+          />
           <div className="flex items-center gap-3 border-l border-[#d9e2ec] pl-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#087f71] text-xs font-bold text-white">{initials}</div>
             <div className="hidden md:block">
@@ -154,6 +168,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           </div>
         </header>
         <main className="flex-1 p-4 md:p-7">{children}</main>
+        {tawkIdsAreValid && (
+          <TawkWidget propertyId={tawkPropertyId} widgetId={tawkWidgetId} />
+        )}
       </div>
     </div>
   );

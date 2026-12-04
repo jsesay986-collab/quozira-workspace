@@ -1,6 +1,7 @@
 import { MessageSquareText } from "lucide-react";
 import { markWorkspaceMessageRead } from "@/app/actions/messages";
 import { MessageForm } from "@/app/(workspace)/messages/message-form";
+import { ReplyForm } from "@/app/(workspace)/messages/reply-form";
 import { requireUser } from "@/lib/auth";
 import { isWorkspaceEmailConfigured } from "@/lib/email";
 
@@ -12,7 +13,7 @@ export default async function MessagesPage() {
   const [messagesResult, recipientsResult, employeeResult] = await Promise.all([
     supabase
       .from("workspace_messages")
-      .select("id, sender_profile_id, recipient_profile_id, subject, body, created_at, read_at")
+      .select("id, sender_profile_id, recipient_profile_id, subject, body, created_at, read_at, reply_to")
       .order("created_at", { ascending: false })
       .limit(100),
     (() => {
@@ -99,7 +100,10 @@ export default async function MessagesPage() {
                   const sender = profileById.get(message.sender_profile_id);
                   const recipient = profileById.get(message.recipient_profile_id);
                   return (
-                    <li key={message.id} className="p-5">
+                    <li
+                      key={message.id}
+                      className={`p-5 ${isRecipient && !message.read_at ? "bg-[#f0fbf8]" : ""}`}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="text-xs font-semibold uppercase tracking-wide text-[#087f71]">
@@ -112,6 +116,9 @@ export default async function MessagesPage() {
                         </time>
                       </div>
                       <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{message.body}</p>
+                      {message.reply_to && (
+                        <p className="mt-2 text-xs text-[#829ab1]">Reply in an existing conversation</p>
+                      )}
                       {isRecipient && !message.read_at && (
                         <form action={markWorkspaceMessageRead} className="mt-3">
                           <input type="hidden" name="messageId" value={message.id} />
@@ -120,6 +127,11 @@ export default async function MessagesPage() {
                           </button>
                         </form>
                       )}
+                      <ReplyForm
+                        recipientProfileId={isRecipient ? message.sender_profile_id : message.recipient_profile_id}
+                        replyTo={message.id}
+                        subject={message.subject}
+                      />
                     </li>
                   );
                 })}

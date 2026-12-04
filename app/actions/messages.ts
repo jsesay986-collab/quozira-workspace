@@ -7,6 +7,7 @@ import { isWorkspaceEmailConfigured, sendWorkspaceEmailBatch } from "@/lib/email
 
 const messageSchema = z.object({
   recipientProfileId: z.uuid(),
+  replyTo: z.uuid().optional(),
   subject: z.string().trim().min(2).max(150),
   body: z.string().trim().min(1).max(5000),
   sendEmail: z.boolean(),
@@ -18,6 +19,7 @@ export async function sendWorkspaceMessage(
 ) {
   const parsed = messageSchema.safeParse({
     recipientProfileId: formData.get("recipientProfileId"),
+    replyTo: formData.get("replyTo") || undefined,
     subject: formData.get("subject"),
     body: formData.get("body"),
     sendEmail: formData.get("sendEmail") === "on",
@@ -61,6 +63,30 @@ export async function sendWorkspaceMessage(
     return { error: "Employees can send private messages to workspace managers and supervisors." };
   }
 
+  if (parsed.data.replyTo) {
+    const { data: parent, error: parentError } = await supabase
+      .from("workspace_messages")
+      .select("sender_profile_id, recipient_profile_id")
+      .eq("id", parsed.data.replyTo)
+      .eq("organization_id", profile.organization_id)
+      .maybeSingle();
+
+    if (parentError) {
+      return { error: `The conversation could not be verified: ${parentError.message}` };
+    }
+    if (
+      !parent ||
+      !(
+        (parent.sender_profile_id === user.id &&
+          parent.recipient_profile_id === recipient.id) ||
+        (parent.recipient_profile_id === user.id &&
+          parent.sender_profile_id === recipient.id)
+      )
+    ) {
+      return { error: "Reply to a message in a conversation with this recipient." };
+    }
+  }
+
   let recipientEmail: string | undefined;
   if (parsed.data.sendEmail) {
     if (recipient.role !== "employee") {
@@ -89,6 +115,7 @@ export async function sendWorkspaceMessage(
     recipient_profile_id: recipient.id,
     subject: parsed.data.subject,
     body: parsed.data.body,
+    reply_to: parsed.data.replyTo ?? null,
   });
 
   if (insertError) {

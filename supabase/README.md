@@ -75,3 +75,18 @@ Never add this key to a `NEXT_PUBLIC_` variable, browser code, source control, o
 6. Redeploy after adding the variables. If they are not set, in-app messages and announcements still work, while email delivery reports that setup is missing.
 
 Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts must still be invited separately in Tawk.to; the workspace link opens the Tawk.to agent dashboard but cannot create or grant Tawk.to accounts.
+
+## Tawk.to widget and signed-in visitor identity
+
+1. Copy the property ID and widget ID from the Tawk.to widget embed code. Add them to Vercel as `NEXT_PUBLIC_TAWK_PROPERTY_ID` and `NEXT_PUBLIC_TAWK_WIDGET_ID`.
+2. In the Tawk.to property settings, create/rotate the Site API Key used for secure visitor identity. Add the new key as `TAWK_SITE_API_KEY` in Vercel only. Never put it in browser code or a `NEXT_PUBLIC_` variable. If a key has been pasted into chat, revoke it and use a replacement.
+3. Redeploy. The workspace loads the Tawk.to visitor chat widget and uses a server-generated HMAC signature to associate it with the signed-in Quozira user. The private key remains on the server.
+4. The **Tawk.to** menu item still opens the agent dashboard. Invite each worker as an individual Tawk.to agent separately; the embedded widget does not grant agent privileges.
+
+## Live updates, replies, and schedule editing
+
+1. After applying the projects and messaging migration above, apply `supabase/migrations/202612040003_live_collaboration_and_schedule_management.sql`.
+2. The latest app build uses Supabase Realtime to refresh project assignments, announcements, schedules, and incoming messages. If Realtime is unavailable, the workspace refreshes on focus and every 30 seconds.
+3. The header bell shows unread message counts. Open **Messages** to read, mark messages as read, and reply in the existing conversation.
+4. Administrators and managers can edit project assignments/status or remove a project. They can navigate the monthly schedule, select a day, edit shift hours, or remove a shift.
+5. Apply the migrations in order: Phase 1, employee schedules, projects and messaging, then live collaboration and schedule management. The matching application build must also be deployed.
