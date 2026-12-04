@@ -1,0 +1,127 @@
+import { UserRoundCog } from "lucide-react";
+import { InviteEmployeeForm } from "@/app/(workspace)/settings/users/invite-form";
+import { requireRole } from "@/lib/auth";
+
+export const instant = false;
+
+export default async function UserManagementPage() {
+  const { supabase, profile } = await requireRole(["administrator"]);
+  const [profileResult, employeeResult, invitationResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, role, is_active, created_at")
+      .eq("organization_id", profile.organization_id)
+      .order("created_at", { ascending: false }),
+    supabase.from("employees").select("profile_id, email, employee_id"),
+    supabase
+      .from("invitations")
+      .select("email, role, status, expires_at")
+      .order("created_at", { ascending: false }),
+  ]);
+  const loadError =
+    profileResult.error?.message ??
+    employeeResult.error?.message ??
+    invitationResult.error?.message;
+
+  const employeesByProfile = new Map(
+    (employeeResult.data ?? []).map((employee) => [employee.profile_id, employee]),
+  );
+  const profiles = profileResult.data ?? [];
+  const invitations = invitationResult.data ?? [];
+
+  return (
+    <div>
+      <div className="mb-6">
+        <p className="text-sm font-semibold text-[#087f71]">Settings</p>
+        <h1 className="mt-1 text-2xl font-bold text-[#102a43]">User management</h1>
+        <p className="mt-1 text-sm text-[#627d98]">Invite people and assign their workspace role.</p>
+      </div>
+
+      <InviteEmployeeForm enabled={Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)} />
+
+      {loadError ? (
+        <p role="alert" className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          User records could not be loaded: {loadError}
+        </p>
+      ) : (
+        <>
+          <section className="mt-5 overflow-hidden rounded-xl border border-[#e1e8ef] bg-white shadow-sm">
+            <div className="flex items-center gap-2 border-b border-[#edf1f5] px-5 py-4">
+              <UserRoundCog className="text-[#087f71]" size={19} />
+              <h2 className="font-bold text-[#102a43]">Workspace accounts</h2>
+            </div>
+            {profiles.length === 0 ? (
+              <p className="p-5 text-sm text-[#627d98]">No account profiles were found for this organisation.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[620px] text-left text-sm">
+                  <thead className="bg-[#f8fafb] text-xs uppercase tracking-wide text-[#627d98]">
+                    <tr>
+                      <th className="px-5 py-3 font-semibold">Name</th>
+                      <th className="px-5 py-3 font-semibold">Email</th>
+                      <th className="px-5 py-3 font-semibold">Employee ID</th>
+                      <th className="px-5 py-3 font-semibold">Role</th>
+                      <th className="px-5 py-3 font-semibold">Access</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#edf1f5]">
+                    {profiles.map((account) => {
+                      const employee = employeesByProfile.get(account.id);
+                      return (
+                        <tr key={account.id}>
+                          <td className="px-5 py-4 font-semibold text-[#102a43]">
+                            {account.full_name ?? "Name unavailable"}
+                          </td>
+                          <td className="px-5 py-4 text-[#486581]">{employee?.email ?? "—"}</td>
+                          <td className="px-5 py-4 text-[#486581]">{employee?.employee_id ?? "—"}</td>
+                          <td className="px-5 py-4 capitalize text-[#486581]">{account.role}</td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                account.is_active
+                                  ? "bg-[#e8f7f4] text-[#087f71]"
+                                  : "bg-[#fff4e5] text-[#9a5d00]"
+                              }`}
+                            >
+                              {account.is_active ? "Active" : "Pending setup"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="mt-5 overflow-hidden rounded-xl border border-[#e1e8ef] bg-white shadow-sm">
+            <div className="border-b border-[#edf1f5] px-5 py-4">
+              <h2 className="font-bold text-[#102a43]">Invitations</h2>
+            </div>
+            {invitations.length === 0 ? (
+              <p className="p-5 text-sm text-[#627d98]">No invitations have been sent yet.</p>
+            ) : (
+              <ul className="divide-y divide-[#edf1f5]">
+                {invitations.map((invitation) => (
+                  <li
+                    key={`${invitation.email}-${invitation.expires_at}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 text-sm"
+                  >
+                    <div>
+                      <p className="font-semibold text-[#102a43]">{invitation.email}</p>
+                      <p className="mt-0.5 capitalize text-[#829ab1]">{invitation.role}</p>
+                    </div>
+                    <span className="rounded-full bg-[#edf4ff] px-2.5 py-1 text-xs font-semibold capitalize text-[#3366cc]">
+                      {invitation.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

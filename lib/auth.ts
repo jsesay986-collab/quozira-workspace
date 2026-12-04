@@ -3,6 +3,10 @@ import { createClient as createServerSupabase } from "@/lib/supabase/server";
 
 export type WorkspaceRole = "administrator" | "manager" | "supervisor" | "employee";
 
+export function isWorkspaceRole(value: string): value is WorkspaceRole {
+  return ["administrator", "manager", "supervisor", "employee"].includes(value);
+}
+
 export async function requireUser() {
   const supabase = await createServerSupabase();
   const {
@@ -24,4 +28,15 @@ export async function requireUser() {
   }
 
   return { supabase, user, profile };
+}
+
+export async function requireRole(roles: readonly WorkspaceRole[]) {
+  const context = await requireUser();
+  const role = context.profile.role;
+
+  if (!isWorkspaceRole(role) || !roles.includes(role)) {
+    redirect("/dashboard");
+  }
+
+  return context;
 }
