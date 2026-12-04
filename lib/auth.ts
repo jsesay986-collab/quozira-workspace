@@ -17,14 +17,20 @@ export async function requireUser() {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, organization_id, full_name, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile?.organization_id || !profile.is_active) {
-    redirect("/provisioning-required");
+  if (error) {
+    throw new Error(`Unable to load workspace account: ${error.message}`);
+  }
+  if (!profile || !profile.organization_id) {
+    redirect("/provisioning-required?reason=setup");
+  }
+  if (!profile.is_active) {
+    redirect("/provisioning-required?reason=approval");
   }
 
   return { supabase, user, profile };

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
 export default function UpdatePasswordPage() {
+  const router = useRouter();
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -14,7 +16,14 @@ export default function UpdatePasswordPage() {
     const supabase = createClient();
     const { error } = await supabase.auth.updateUser({ password });
     setLoading(false);
-    setMessage(error ? "Unable to update password." : "Password updated successfully.");
+    if (error) {
+      setMessage(`Unable to update password: ${error.message}`);
+      return;
+    }
+
+    setMessage("Password set. Your workspace is opening...");
+    router.replace("/dashboard");
+    router.refresh();
   }
 
   return (

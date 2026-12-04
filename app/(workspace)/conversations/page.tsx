@@ -1,11 +1,11 @@
 import { MessageCircleMore } from "lucide-react";
 import { FeaturePage } from "@/app/(workspace)/_components/feature-page";
-import { requireUser } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 
 export const instant = false;
 
 export default async function ConversationsPage() {
-  await requireUser();
+  await requireRole(["administrator", "manager", "supervisor"]);
   return (
     <FeaturePage
       title="Conversations"

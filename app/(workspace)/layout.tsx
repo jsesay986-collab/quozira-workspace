@@ -3,6 +3,7 @@ import {
   Bell,
   BriefcaseBusiness,
   Building2,
+  CalendarDays,
   ChevronDown,
   ClipboardCheck,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
   Search,
   Settings,
   Users,
+  ExternalLink,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
@@ -19,8 +21,9 @@ export const instant = false;
 
 const mainNav = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "My Schedule", href: "/schedule", icon: CalendarDays },
   { label: "Employees", href: "/employees", icon: Users, roles: ["administrator", "manager", "supervisor"] },
-  { label: "Conversations", href: "/conversations", icon: MessageCircleMore },
+  { label: "Conversations", href: "/conversations", icon: MessageCircleMore, roles: ["administrator", "manager", "supervisor"] },
 ];
 
 const managementNav = [
@@ -30,9 +33,10 @@ const managementNav = [
 ];
 
 const workspaceNav = [
-  { label: "Tasks", href: "/tasks", icon: ClipboardCheck },
-  { label: "Announcements", href: "/announcements", icon: Megaphone },
-  { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Tasks", href: "/tasks", icon: ClipboardCheck, roles: ["administrator", "manager", "supervisor"] },
+  { label: "Announcements", href: "/announcements", icon: Megaphone, roles: ["administrator", "manager", "supervisor"] },
+  { label: "Notifications", href: "/notifications", icon: Bell, roles: ["administrator", "manager", "supervisor"] },
+  { label: "Tawk.to", href: "https://dashboard.tawk.to", icon: ExternalLink, external: true },
 ];
 
 const settingsNav = [
@@ -47,7 +51,7 @@ function NavGroup({
   role,
 }: {
   title: string;
-  items: Array<{ label: string; href: string; icon: typeof Users; roles?: string[] }>;
+  items: Array<{ label: string; href: string; icon: typeof Users; roles?: string[]; external?: boolean }>;
   role: WorkspaceRole;
 }) {
   const visibleItems = items.filter((item) => !item.roles || item.roles.includes(role));
@@ -60,14 +64,27 @@ function NavGroup({
         {visibleItems.map((item) => {
           const Icon = item.icon;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#d9e2ec] transition hover:bg-white/7 hover:text-white"
-            >
-              <Icon size={18} strokeWidth={1.8} />
-              {item.label}
-            </Link>
+            item.external ? (
+              <a
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#d9e2ec] transition hover:bg-white/7 hover:text-white"
+              >
+                <Icon size={18} strokeWidth={1.8} />
+                {item.label}
+              </a>
+            ) : (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#d9e2ec] transition hover:bg-white/7 hover:text-white"
+              >
+                <Icon size={18} strokeWidth={1.8} />
+                {item.label}
+              </Link>
+            )
           );
         })}
       </nav>

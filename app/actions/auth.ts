@@ -47,7 +47,7 @@ export async function requestPasswordReset(_previous: unknown, formData: FormDat
   const siteUrl = baseUrl.startsWith("http") ? baseUrl : `https://${baseUrl}`;
 
   const { error } = await supabase.auth.resetPasswordForEmail(email.data, {
-    redirectTo: `${siteUrl}/auth/callback?next=/update-password`,
+    redirectTo: `${siteUrl}/auth/confirm?next=/update-password`,
   });
 
   if (error) return { error: "Unable to send the reset email." };

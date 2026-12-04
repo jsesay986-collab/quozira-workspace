@@ -12,6 +12,8 @@ The current implementation provides:
 - Role-aware workspace navigation
 - Database-backed active-employee dashboard count
 - Employee directory and administrator-only user invitations
+- Administrator-controlled account activation with email-confirmation and last-sign-in status
+- Employee-facing dashboard, private schedule view, and Tawk.to link
 - Organisation, profile, employee, and invitation foundations
 - Row Level Security policies
 - Phase 1 Supabase migration
@@ -26,5 +28,6 @@ npm run dev
 ```
 
 Apply `supabase/migrations/202612030001_phase1_foundation.sql` in Supabase before testing the application.
+Apply `supabase/migrations/202612040001_employee_onboarding_schedule.sql` for schedule assignments and employee-only data access policies.
 
 Employee invitations require `SUPABASE_SERVICE_ROLE_KEY` to be set only as a server environment variable (for example, in Vercel Project Settings → Environment Variables). Never prefix it with `NEXT_PUBLIC_` or commit its value. Public employee registration remains disabled; administrators invite users from **Settings → User Management**.

@@ -1,6 +1,8 @@
 import { UserRoundCog } from "lucide-react";
 import { InviteEmployeeForm } from "@/app/(workspace)/settings/users/invite-form";
+import { AccessToggle } from "@/app/(workspace)/settings/users/access-toggle";
 import { requireRole } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
 
@@ -18,16 +20,30 @@ export default async function UserManagementPage() {
       .select("email, role, status, expires_at")
       .order("created_at", { ascending: false }),
   ]);
+  let authUsers: Array<{
+    id: string;
+    email?: string;
+    email_confirmed_at?: string;
+    last_sign_in_at?: string;
+  }> = [];
+  let authUsersError: string | null = null;
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const { data, error } = await createAdminClient().auth.admin.listUsers({ page: 1, perPage: 1000 });
+    authUsers = data?.users ?? [];
+    authUsersError = error?.message ?? null;
+  }
   const loadError =
     profileResult.error?.message ??
     employeeResult.error?.message ??
-    invitationResult.error?.message;
+    invitationResult.error?.message ??
+    authUsersError;
 
   const employeesByProfile = new Map(
     (employeeResult.data ?? []).map((employee) => [employee.profile_id, employee]),
   );
   const profiles = profileResult.data ?? [];
   const invitations = invitationResult.data ?? [];
+  const authUsersById = new Map(authUsers.map((authUser) => [authUser.id, authUser]));
 
   return (
     <div>
@@ -54,19 +70,22 @@ export default async function UserManagementPage() {
               <p className="p-5 text-sm text-[#627d98]">No account profiles were found for this organisation.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[620px] text-left text-sm">
+                <table className="w-full min-w-[1000px] text-left text-sm">
                   <thead className="bg-[#f8fafb] text-xs uppercase tracking-wide text-[#627d98]">
                     <tr>
                       <th className="px-5 py-3 font-semibold">Name</th>
                       <th className="px-5 py-3 font-semibold">Email</th>
                       <th className="px-5 py-3 font-semibold">Employee ID</th>
                       <th className="px-5 py-3 font-semibold">Role</th>
+                      <th className="px-5 py-3 font-semibold">Invitation</th>
+                      <th className="px-5 py-3 font-semibold">Last sign-in</th>
                       <th className="px-5 py-3 font-semibold">Access</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf1f5]">
                     {profiles.map((account) => {
                       const employee = employeesByProfile.get(account.id);
+                      const authUser = authUsersById.get(account.id);
                       return (
                         <tr key={account.id}>
                           <td className="px-5 py-4 font-semibold text-[#102a43]">
@@ -75,16 +94,35 @@ export default async function UserManagementPage() {
                           <td className="px-5 py-4 text-[#486581]">{employee?.email ?? "—"}</td>
                           <td className="px-5 py-4 text-[#486581]">{employee?.employee_id ?? "—"}</td>
                           <td className="px-5 py-4 capitalize text-[#486581]">{account.role}</td>
+                          <td className="px-5 py-4 text-[#486581]">
+                            {!authUser?.email_confirmed_at
+                              ? "Email not confirmed"
+                              : "Email confirmed"}
+                          </td>
+                          <td className="px-5 py-4 text-[#486581]">
+                            {authUser?.last_sign_in_at
+                              ? new Date(authUser.last_sign_in_at).toLocaleString()
+                              : "No sign-in yet"}
+                          </td>
                           <td className="px-5 py-4">
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                                account.is_active
-                                  ? "bg-[#e8f7f4] text-[#087f71]"
-                                  : "bg-[#fff4e5] text-[#9a5d00]"
-                              }`}
-                            >
-                              {account.is_active ? "Active" : "Pending setup"}
-                            </span>
+                            <div className="flex flex-col items-start gap-2">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                  account.is_active
+                                    ? "bg-[#e8f7f4] text-[#087f71]"
+                                    : "bg-[#fff4e5] text-[#9a5d00]"
+                                }`}
+                              >
+                                {account.is_active ? "Access active" : "Awaiting activation"}
+                              </span>
+                              {process.env.SUPABASE_SERVICE_ROLE_KEY && (
+                                <AccessToggle
+                                  profileId={account.id}
+                                  active={account.is_active}
+                                  disabled={account.id === profile.id}
+                                />
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
