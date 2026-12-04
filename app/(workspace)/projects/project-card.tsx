@@ -4,21 +4,25 @@ import { useActionState } from "react";
 import { deleteWorkspaceProject, updateWorkspaceProject } from "@/app/actions/projects";
 
 type EmployeeOption = { profileId: string; name: string };
+type ManagerOption = { profileId: string; name: string; role: string };
 type Project = {
   id: string;
   title: string;
   description: string;
   due_date: string | null;
   status: "active" | "on_hold" | "completed";
+  manager_profile_id: string | null;
 };
 
 function EditProjectForm({
   project,
   employees,
+  managers,
   assignedProfileIds,
 }: {
   project: Project;
   employees: EmployeeOption[];
+  managers: ManagerOption[];
   assignedProfileIds: string[];
 }) {
   const [state, formAction, pending] = useActionState(updateWorkspaceProject, null);
@@ -98,6 +102,22 @@ function EditProjectForm({
             Uncheck everyone to remove all assignments.
           </p>
         </fieldset>
+        <label className="text-sm font-semibold text-[#334e68]">
+          Project manager
+          <select
+            name="managerProfileId"
+            required
+            defaultValue={project.manager_profile_id ?? ""}
+            className="mt-1 h-10 w-full rounded-lg border border-[#d9e2ec] bg-white px-3 font-normal"
+          >
+            <option value="" disabled>Select a manager</option>
+            {managers.map((manager) => (
+              <option key={manager.profileId} value={manager.profileId}>
+                {manager.name} — {manager.role}
+              </option>
+            ))}
+          </select>
+        </label>
         {state?.error && (
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{state.error}</p>
         )}
@@ -118,10 +138,12 @@ function EditProjectForm({
 export function ProjectCard({
   project,
   employees,
+  managers,
   assignedProfileIds,
 }: {
   project: Project;
   employees: EmployeeOption[];
+  managers: ManagerOption[];
   assignedProfileIds: string[];
 }) {
   const dateLabel = project.due_date
@@ -140,6 +162,9 @@ export function ProjectCard({
         <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{project.description}</p>
       )}
       <p className="mt-3 text-sm text-[#627d98]">
+        Manager: {managers.find((manager) => manager.profileId === project.manager_profile_id)?.name ?? "Not assigned"}
+      </p>
+      <p className="mt-2 text-sm text-[#627d98]">
         Assigned to: {assignedProfileIds.length
           ? employees
               .filter((employee) => assignedProfileIds.includes(employee.profileId))
@@ -152,6 +177,7 @@ export function ProjectCard({
       <EditProjectForm
         project={project}
         employees={employees}
+        managers={managers}
         assignedProfileIds={assignedProfileIds}
       />
       <form

@@ -13,6 +13,67 @@ const messageSchema = z.object({
   sendEmail: z.boolean(),
 });
 
+async function messageRelationshipError(
+  supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>,
+  organizationId: string,
+  senderId: string,
+  senderRole: string,
+  recipientId: string,
+  recipientRole: string,
+) {
+  if (senderRole === "administrator") return null;
+
+  if (senderRole === "employee") {
+    if (!["manager", "supervisor"].includes(recipientRole)) {
+      return "Employees can message only managers responsible for their assigned projects.";
+    }
+
+    const { data: projects, error } = await supabase
+      .from("workspace_projects")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("manager_profile_id", recipientId);
+    if (error) return `The project manager could not be verified: ${error.message}`;
+    if (!projects?.length) {
+      return "This manager is not assigned to one of your projects.";
+    }
+    return null;
+  }
+
+  if (senderRole === "manager" || senderRole === "supervisor") {
+    if (recipientRole === "administrator") return null;
+    if (recipientRole !== "employee") {
+      return "Managers can message their assigned project employees or an administrator.";
+    }
+
+    const { data: projects, error: projectError } = await supabase
+      .from("workspace_projects")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("manager_profile_id", senderId);
+    if (projectError) return `Your assigned projects could not be verified: ${projectError.message}`;
+    const projectIds = (projects ?? []).map((project) => project.id);
+    if (!projectIds.length) {
+      return "You need an assigned project before messaging an employee.";
+    }
+
+    const { data: assignment, error: assignmentError } = await supabase
+      .from("workspace_project_assignments")
+      .select("project_id")
+      .eq("employee_profile_id", recipientId)
+      .in("project_id", projectIds)
+      .limit(1)
+      .maybeSingle();
+    if (assignmentError) return `The employee assignment could not be verified: ${assignmentError.message}`;
+    if (!assignment) {
+      return "This employee is not assigned to one of your projects.";
+    }
+    return null;
+  }
+
+  return "Your account cannot send workspace messages.";
+}
+
 export async function sendWorkspaceMessage(
   _previousState: { error?: string; success?: string } | null,
   formData: FormData,
@@ -59,8 +120,16 @@ export async function sendWorkspaceMessage(
   if (!recipient) {
     return { error: "Choose an active recipient from your organisation." };
   }
-  if (profile.role === "employee" && !["administrator", "manager", "supervisor"].includes(recipient.role)) {
-    return { error: "Employees can send private messages to workspace managers and supervisors." };
+  const relationshipError = await messageRelationshipError(
+    supabase,
+    profile.organization_id,
+    user.id,
+    profile.role,
+    recipient.id,
+    recipient.role,
+  );
+  if (relationshipError) {
+    return { error: relationshipError };
   }
 
   if (parsed.data.replyTo) {
@@ -164,4 +233,6 @@ export async function markWorkspaceMessageRead(formData: FormData) {
   }
 
   revalidatePath("/messages");
+  revalidatePath("/notifications");
+  revalidatePath("/dashboard");
 }

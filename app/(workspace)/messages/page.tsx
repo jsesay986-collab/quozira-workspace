@@ -10,24 +10,92 @@ export const instant = false;
 export default async function MessagesPage() {
   const { supabase, user, profile } = await requireUser();
   const canEmail = ["administrator", "manager", "supervisor"].includes(profile.role);
-  const [messagesResult, recipientsResult, employeeResult] = await Promise.all([
-    supabase
-      .from("workspace_messages")
-      .select("id, sender_profile_id, recipient_profile_id, subject, body, created_at, read_at, reply_to")
-      .order("created_at", { ascending: false })
-      .limit(100),
-    (() => {
-      const query = supabase
+  const messagesResult = await supabase
+    .from("workspace_messages")
+    .select("id, sender_profile_id, recipient_profile_id, subject, body, created_at, read_at, reply_to")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  let allowedRecipientIds: string[] | null = null;
+  let recipientLookupError: string | null = null;
+  if (profile.role === "employee") {
+    const assignments = await supabase
+      .from("workspace_project_assignments")
+      .select("project_id")
+      .eq("employee_profile_id", user.id);
+    if (assignments.error) {
+      recipientLookupError = assignments.error.message;
+      allowedRecipientIds = [];
+    } else {
+      const projectIds = [...new Set((assignments.data ?? []).map((assignment) => assignment.project_id))];
+      const projects = projectIds.length
+        ? await supabase
+            .from("workspace_projects")
+            .select("manager_profile_id")
+            .in("id", projectIds)
+        : { data: [], error: null };
+      if (projects.error) {
+        recipientLookupError = projects.error.message;
+        allowedRecipientIds = [];
+      } else {
+        allowedRecipientIds = [
+          ...new Set(
+            (projects.data ?? [])
+              .map((project) => project.manager_profile_id)
+              .filter((id): id is string => id !== null),
+          ),
+        ];
+      }
+    }
+  } else if (profile.role === "manager" || profile.role === "supervisor") {
+    const projects = await supabase
+      .from("workspace_projects")
+      .select("id")
+      .eq("manager_profile_id", user.id);
+    if (projects.error) {
+      recipientLookupError = projects.error.message;
+      allowedRecipientIds = [];
+    } else {
+      const projectIds = (projects.data ?? []).map((project) => project.id);
+      const assignments = projectIds.length
+        ? await supabase
+            .from("workspace_project_assignments")
+            .select("employee_profile_id")
+            .in("project_id", projectIds)
+        : { data: [], error: null };
+      const administrators = await supabase
         .from("profiles")
-        .select("id, full_name, role")
+        .select("id")
         .eq("organization_id", profile.organization_id)
         .eq("is_active", true)
-        .neq("id", user.id)
-        .order("full_name", { ascending: true });
-      return profile.role === "employee"
-        ? query.in("role", ["administrator", "manager", "supervisor"])
-        : query;
-    })(),
+        .eq("role", "administrator")
+        .neq("id", user.id);
+      if (assignments.error || administrators.error) {
+        recipientLookupError = assignments.error?.message ?? administrators.error?.message ?? null;
+        allowedRecipientIds = [];
+      } else {
+        allowedRecipientIds = [
+          ...new Set([
+            ...(assignments.data ?? []).map((assignment) => assignment.employee_profile_id),
+            ...(administrators.data ?? []).map((administrator) => administrator.id),
+          ]),
+        ];
+      }
+    }
+  }
+
+  let recipientsQuery = supabase
+    .from("profiles")
+    .select("id, full_name, role")
+    .eq("organization_id", profile.organization_id)
+    .eq("is_active", true)
+    .neq("id", user.id)
+    .order("full_name", { ascending: true });
+  if (allowedRecipientIds !== null) {
+    recipientsQuery = recipientsQuery.in("id", allowedRecipientIds);
+  }
+  const [recipientsResult, employeeResult] = await Promise.all([
+    recipientsQuery,
     canEmail
       ? supabase
           .from("employees")
@@ -53,6 +121,7 @@ export default async function MessagesPage() {
   const employeeIds = new Set((employeeResult.data ?? []).map((employee) => employee.profile_id));
   const loadError =
     messagesResult.error?.message ??
+    recipientLookupError ??
     recipientsResult.error?.message ??
     employeeResult.error?.message ??
     profilesResult.error?.message;
@@ -69,7 +138,7 @@ export default async function MessagesPage() {
 
       {loadError ? (
         <section role="alert" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-          Messages could not be loaded. An administrator may need to apply the workspace projects and messaging migration.
+          Messages could not be loaded. An administrator must ensure the workspace migrations 202612040002, 202612040003, and 202612040004 are applied once, in order.
           <span className="mt-2 block text-xs">{loadError}</span>
         </section>
       ) : (

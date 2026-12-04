@@ -121,3 +121,73 @@ export async function publishWorkspaceAnnouncement(
 
   return { success: `Announcement published and emailed to ${delivery.sent} employees.` };
 }
+
+export async function updateWorkspaceAnnouncement(
+  _previousState: { error?: string; success?: string } | null,
+  formData: FormData,
+) {
+  const parsed = announcementSchema
+    .omit({ sendEmail: true })
+    .extend({ announcementId: z.uuid() })
+    .safeParse({
+      announcementId: formData.get("announcementId"),
+      title: formData.get("title"),
+      body: formData.get("body"),
+    });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Check the announcement details." };
+  }
+
+  const { supabase, profile } = await requireRole(["administrator", "manager"]);
+  const { data, error } = await supabase
+    .from("workspace_announcements")
+    .update({
+      title: parsed.data.title,
+      body: parsed.data.body,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", parsed.data.announcementId)
+    .eq("organization_id", profile.organization_id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return { error: `The announcement could not be updated: ${error.message}` };
+  }
+  if (!data) {
+    return { error: "This announcement was not found in your organisation." };
+  }
+
+  revalidatePath("/announcements");
+  revalidatePath("/notifications");
+  revalidatePath("/dashboard");
+  return { success: "Announcement updated." };
+}
+
+export async function deleteWorkspaceAnnouncement(formData: FormData) {
+  const announcementId = z.uuid().safeParse(formData.get("announcementId"));
+  if (!announcementId.success) {
+    throw new Error("The announcement ID is invalid.");
+  }
+
+  const { supabase, profile } = await requireRole(["administrator", "manager"]);
+  const { data, error } = await supabase
+    .from("workspace_announcements")
+    .delete()
+    .eq("id", announcementId.data)
+    .eq("organization_id", profile.organization_id)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`The announcement could not be removed: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error("This announcement was not found in your organisation.");
+  }
+
+  revalidatePath("/announcements");
+  revalidatePath("/notifications");
+  revalidatePath("/dashboard");
+}

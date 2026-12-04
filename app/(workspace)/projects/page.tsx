@@ -10,10 +10,10 @@ export default async function ProjectsPage() {
   const canManage = profile.role === "administrator" || profile.role === "manager";
   const canViewAll = ["administrator", "manager", "supervisor"].includes(profile.role);
 
-  const [projectsResult, assignmentsResult, employeesResult] = await Promise.all([
+  const [projectsResult, assignmentsResult, employeesResult, managersResult] = await Promise.all([
     supabase
       .from("workspace_projects")
-      .select("id, title, description, due_date, status, created_at")
+      .select("id, title, description, due_date, status, manager_profile_id, created_at")
       .order("created_at", { ascending: false }),
     supabase.from("workspace_project_assignments").select("project_id, employee_profile_id"),
     canViewAll
@@ -23,6 +23,13 @@ export default async function ProjectsPage() {
           .eq("organization_id", profile.organization_id)
           .eq("employment_status", "active")
       : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("profiles")
+      .select("id, full_name, role")
+      .eq("organization_id", profile.organization_id)
+      .eq("is_active", true)
+      .in("role", ["manager", "supervisor"])
+      .order("full_name", { ascending: true }),
   ]);
 
   const assignedProfileIds = [
@@ -31,7 +38,14 @@ export default async function ProjectsPage() {
   const employeeProfileIds = [
     ...new Set((employeesResult.data ?? []).map((employee) => employee.profile_id)),
   ];
-  const profileIds = [...new Set([...assignedProfileIds, ...employeeProfileIds])];
+  const managerProfileIds = [
+    ...new Set(
+      (projectsResult.data ?? [])
+        .map((project) => project.manager_profile_id)
+        .filter((id): id is string => id !== null),
+    ),
+  ];
+  const profileIds = [...new Set([...assignedProfileIds, ...employeeProfileIds, ...managerProfileIds])];
   const profilesResult = profileIds.length
     ? await supabase.from("profiles").select("id, full_name").in("id", profileIds)
     : { data: [], error: null };
@@ -42,7 +56,14 @@ export default async function ProjectsPage() {
     projectsResult.error?.message ??
     assignmentsResult.error?.message ??
     employeesResult.error?.message ??
+    managersResult.error?.message ??
     profilesResult.error?.message;
+  const managers = (managersResult.data ?? []).map((manager) => ({
+    profileId: manager.id,
+    name: manager.full_name ?? "Workspace manager",
+    role: manager.role,
+  }));
+  const managerNames = new Map(managers.map((manager) => [manager.profileId, manager.name]));
 
   return (
     <div>
@@ -58,14 +79,19 @@ export default async function ProjectsPage() {
         </p>
       </div>
 
-      {canManage && <ProjectForm employees={employeeProfileIds.map((id) => ({
-        profileId: id,
-        name: profileNames.get(id) ?? "Employee",
-      }))} />}
+      {canManage && (
+        <ProjectForm
+          employees={employeeProfileIds.map((id) => ({
+            profileId: id,
+            name: profileNames.get(id) ?? "Employee",
+          }))}
+          managers={managers}
+        />
+      )}
 
       {loadError ? (
         <section role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-          Projects could not be loaded. An administrator may need to apply the workspace projects and messaging migration.
+          Projects could not be loaded. An administrator must ensure workspace migrations 202612040002 through 202612040004 are applied once, in order.
           <span className="mt-2 block text-xs">{loadError}</span>
         </section>
       ) : (projectsResult.data ?? []).length === 0 ? (
@@ -92,6 +118,7 @@ export default async function ProjectsPage() {
                   profileId: id,
                   name: profileNames.get(id) ?? "Employee",
                 }))}
+                managers={managers}
                 assignedProfileIds={assignedProfileIds}
               />
             ) : (
@@ -105,6 +132,9 @@ export default async function ProjectsPage() {
                 {project.description && (
                   <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{project.description}</p>
                 )}
+                <p className="mt-3 text-sm text-[#627d98]">
+                  Project manager: {managerNames.get(project.manager_profile_id ?? "") ?? "Not assigned yet"}
+                </p>
                 <p className="mt-4 text-xs text-[#829ab1]">
                   {project.due_date ? `Due ${new Date(`${project.due_date}T00:00:00`).toLocaleDateString()}` : "No due date"}
                 </p>

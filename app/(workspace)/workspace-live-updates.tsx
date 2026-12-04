@@ -42,6 +42,16 @@ export function WorkspaceLiveUpdates({
         {
           event: "*",
           schema: "public",
+          table: "workspace_notifications",
+          filter: `recipient_profile_id=eq.${userId}`,
+        },
+        refreshSoon,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
           table: "workspace_project_assignments",
           filter: `employee_profile_id=eq.${userId}`,
         },
@@ -76,12 +86,12 @@ export function WorkspaceLiveUpdates({
   }, [router, userId]);
 
   const label = setupError
-    ? "Message notifications are unavailable until the workspace messaging migration is applied."
-    : `${unreadCount} unread message${unreadCount === 1 ? "" : "s"}`;
+    ? "Notifications are unavailable until the workspace migrations are applied."
+    : `${unreadCount} unread workspace notification${unreadCount === 1 ? "" : "s"}`;
 
   return (
     <Link
-      href="/messages"
+      href="/notifications"
       aria-label={label}
       title={label}
       className="relative flex h-10 w-10 items-center justify-center rounded-lg text-[#486581] hover:bg-[#f0f4f7]"

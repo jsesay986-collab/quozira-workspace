@@ -19,6 +19,7 @@ import {
 import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
 import { WorkspaceLiveUpdates } from "@/app/(workspace)/workspace-live-updates";
+import { WorkspacePresenceHeartbeat } from "@/app/(workspace)/workspace-presence-heartbeat";
 import { TawkWidget } from "@/app/(workspace)/tawk-widget";
 
 export const instant = false;
@@ -35,13 +36,13 @@ const mainNav = [
 const managementNav = [
   { label: "Departments & Teams", href: "/departments", icon: Building2, roles: ["administrator", "manager"] },
   { label: "Performance", href: "/performance", icon: BriefcaseBusiness, roles: ["administrator", "manager", "supervisor"] },
-  { label: "Reports", href: "/reports", icon: ClipboardCheck, roles: ["administrator", "manager"] },
+  { label: "Reports", href: "/reports", icon: ClipboardCheck },
 ];
 
 const workspaceNav = [
   { label: "Tasks", href: "/tasks", icon: ClipboardCheck, roles: ["administrator", "manager", "supervisor"] },
   { label: "Announcements", href: "/announcements", icon: Megaphone },
-  { label: "Notifications", href: "/notifications", icon: Bell, roles: ["administrator", "manager", "supervisor"] },
+  { label: "Notifications", href: "/notifications", icon: Bell },
   { label: "Tawk.to", href: "https://dashboard.tawk.to", icon: ExternalLink, external: true },
 ];
 
@@ -100,11 +101,21 @@ function NavGroup({
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const { supabase, user, profile } = await requireUser();
-  const { count: unreadCount, error: messageCountError } = await supabase
-    .from("workspace_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("recipient_profile_id", user.id)
-    .is("read_at", null);
+  const [unreadMessagesResult, unreadAnnouncementsResult] = await Promise.all([
+    supabase
+      .from("workspace_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_profile_id", user.id)
+      .is("read_at", null),
+    supabase
+      .from("workspace_notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_profile_id", user.id)
+      .is("read_at", null),
+  ]);
+  const unreadCount = (unreadMessagesResult.count ?? 0) + (unreadAnnouncementsResult.count ?? 0);
+  const notificationSetupError =
+    unreadMessagesResult.error?.message ?? unreadAnnouncementsResult.error?.message ?? null;
   const role = profile.role as WorkspaceRole;
   const initials = (profile.full_name ?? "Employee")
     .split(" ")
@@ -156,7 +167,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           <WorkspaceLiveUpdates
             userId={user.id}
             unreadCount={unreadCount ?? 0}
-            setupError={messageCountError?.message ?? null}
+            setupError={notificationSetupError}
           />
           <div className="flex items-center gap-3 border-l border-[#d9e2ec] pl-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#087f71] text-xs font-bold text-white">{initials}</div>
@@ -168,6 +179,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
           </div>
         </header>
         <main className="flex-1 p-4 md:p-7">{children}</main>
+        <WorkspacePresenceHeartbeat />
         {tawkIdsAreValid && (
           <TawkWidget propertyId={tawkPropertyId} widgetId={tawkWidgetId} />
         )}

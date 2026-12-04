@@ -1,5 +1,6 @@
 import { Megaphone } from "lucide-react";
 import { AnnouncementForm } from "@/app/(workspace)/announcements/announcement-form";
+import { AnnouncementCard } from "@/app/(workspace)/announcements/announcement-card";
 import { requireUser } from "@/lib/auth";
 import { isWorkspaceEmailConfigured } from "@/lib/email";
 
@@ -7,7 +8,8 @@ export const instant = false;
 
 export default async function AnnouncementsPage() {
   const { supabase, profile } = await requireUser();
-  const canPublish = ["administrator", "manager", "supervisor"].includes(profile.role);
+  const canManage = ["administrator", "manager"].includes(profile.role);
+  const canPublish = canManage || profile.role === "supervisor";
   const { data: announcements, error } = await supabase
     .from("workspace_announcements")
     .select("id, title, body, created_by, created_at")
@@ -35,7 +37,7 @@ export default async function AnnouncementsPage() {
 
       {error || authorsResult.error ? (
         <section role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-          Announcements could not be loaded. An administrator may need to apply the workspace projects and messaging migration.
+          Announcements could not be loaded. An administrator must ensure workspace migrations 202612040002 through 202612040004 are applied once, in order.
           <span className="mt-2 block text-xs">{error?.message ?? authorsResult.error?.message}</span>
         </section>
       ) : (announcements ?? []).length === 0 ? (
@@ -47,18 +49,12 @@ export default async function AnnouncementsPage() {
         <section className="overflow-hidden rounded-xl border border-[#e1e8ef] bg-white shadow-sm">
           <ul className="divide-y divide-[#edf1f5]">
             {announcements?.map((announcement) => (
-              <li key={announcement.id} className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <h2 className="font-bold text-[#102a43]">{announcement.title}</h2>
-                  <time className="text-xs text-[#829ab1]">
-                    {new Date(announcement.created_at).toLocaleString()}
-                  </time>
-                </div>
-                <p className="mt-1 text-xs text-[#829ab1]">
-                  Posted by {authorNames.get(announcement.created_by) ?? "Workspace manager"}
-                </p>
-                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#486581]">{announcement.body}</p>
-              </li>
+              <AnnouncementCard
+                key={announcement.id}
+                announcement={announcement}
+                author={authorNames.get(announcement.created_by) ?? "Workspace manager"}
+                canManage={canManage}
+              />
             ))}
           </ul>
         </section>

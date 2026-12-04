@@ -90,3 +90,16 @@ Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts 
 3. The header bell shows unread message counts. Open **Messages** to read, mark messages as read, and reply in the existing conversation.
 4. Administrators and managers can edit project assignments/status or remove a project. They can navigate the monthly schedule, select a day, edit shift hours, or remove a shift.
 5. Apply the migrations in order: Phase 1, employee schedules, projects and messaging, then live collaboration and schedule management. The matching application build must also be deployed.
+
+## Project managers, reports, announcements, and presence
+
+1. After migrations `202612040001`, `202612040002`, and `202612040003` have been applied, run `supabase/migrations/202612040004_workspace_management_reporting_presence.sql` in the Supabase SQL Editor.
+2. This migration adds the project-manager assignment, manager-scoped messaging and reply checks, private reports and replies, announcement notifications, administrator-managed department/team policies, and QUOZIRA presence.
+3. Assign an active manager or supervisor to every existing project from **Projects → Edit project**. New projects require a project manager.
+4. Employees can message only a manager of a project assigned to them and submit reports to that project's manager. Managers and supervisors can message or report to administrators; employees cannot directly message administrators. Administrators can message workspace members.
+5. Employees and managers can reply to reports visible to them. Administrators can see all reports. Report threads remain private to their reporter, recipient, and administrators.
+6. Administrators can create, edit, and delete departments and teams and assign employee department/team/supervisor relationships. Managers can view the structure but cannot change it.
+7. Administrators and managers can edit or delete announcements and schedules/projects within the organisation. New announcements create individual in-app notifications for other active workspace members.
+8. **Online** on Performance means a recent authenticated QUOZIRA check-in (within 90 seconds). It does not show whether an agent is available in Tawk.to. Performance workload totals use project records; they are not quality or productivity scores.
+
+Apply each migration only once and in order. If a previous migration failed partway through, stop and inspect the SQL Editor error before retrying; do not rerun earlier foundation migrations against a live database.

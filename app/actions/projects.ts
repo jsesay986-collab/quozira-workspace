@@ -8,6 +8,7 @@ const projectSchema = z.object({
   title: z.string().trim().min(2).max(120),
   description: z.string().trim().max(2000).optional(),
   dueDate: z.iso.date().optional(),
+  managerProfileId: z.uuid(),
   assigneeProfileIds: z.array(z.uuid()).min(1).max(500),
 });
 
@@ -25,6 +26,7 @@ export async function createWorkspaceProject(
     title: formData.get("title"),
     description: formData.get("description") || undefined,
     dueDate: formData.get("dueDate") || undefined,
+    managerProfileId: formData.get("managerProfileId"),
     assigneeProfileIds: formData.getAll("assigneeProfileIds"),
   });
 
@@ -38,6 +40,7 @@ export async function createWorkspaceProject(
     p_description: parsed.data.description ?? "",
     p_due_date: parsed.data.dueDate ?? null,
     p_assignee_profile_ids: [...new Set(parsed.data.assigneeProfileIds)],
+    p_manager_profile_id: parsed.data.managerProfileId,
   });
 
   if (error) {
@@ -45,6 +48,9 @@ export async function createWorkspaceProject(
   }
 
   revalidatePath("/projects");
+  revalidatePath("/messages");
+  revalidatePath("/reports");
+  revalidatePath("/performance");
   revalidatePath("/dashboard");
   return {
     success: `Project created and assigned to ${new Set(parsed.data.assigneeProfileIds).size} employee(s).`,
@@ -61,6 +67,7 @@ export async function updateWorkspaceProject(
     description: formData.get("description") || undefined,
     dueDate: formData.get("dueDate") || undefined,
     status: formData.get("status"),
+    managerProfileId: formData.get("managerProfileId"),
     assigneeProfileIds: formData.getAll("assigneeProfileIds"),
   });
 
@@ -76,6 +83,7 @@ export async function updateWorkspaceProject(
     p_due_date: parsed.data.dueDate ?? null,
     p_status: parsed.data.status,
     p_assignee_profile_ids: [...new Set(parsed.data.assigneeProfileIds)],
+    p_manager_profile_id: parsed.data.managerProfileId,
   });
 
   if (error) {
@@ -83,6 +91,9 @@ export async function updateWorkspaceProject(
   }
 
   revalidatePath("/projects");
+  revalidatePath("/messages");
+  revalidatePath("/reports");
+  revalidatePath("/performance");
   revalidatePath("/dashboard");
   return { success: "Project updated and employee assignments refreshed." };
 }
@@ -103,5 +114,8 @@ export async function deleteWorkspaceProject(formData: FormData) {
   }
 
   revalidatePath("/projects");
+  revalidatePath("/messages");
+  revalidatePath("/reports");
+  revalidatePath("/performance");
   revalidatePath("/dashboard");
 }
