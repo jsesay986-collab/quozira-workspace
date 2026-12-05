@@ -3,9 +3,8 @@
 
 1. Short description
 This migration creates the tables that power the customer website chat and the
-agent Chat Inbox, so a visitor on the Quozira website can be connected to an
-online agent. AI handling is represented as a status value for a future phase;
-for now conversations route directly to human agents.
+agent Chat Inbox. The website can keep a conversation in `ai_handling` while
+Ben responds, or queue it as `waiting_human` for a Workspace agent.
 
 2. New Tables
 - `agent_presence`: one row per chat agent (workspace user). Tracks whether the
@@ -26,11 +25,13 @@ for now conversations route directly to human agents.
 
 3. Security
 - Row level security is enabled on every new table.
-- Anonymous (website visitor) access: can INSERT conversations and messages
-  (to start a chat), and can SELECT only their own conversation and its
-  messages, via a browser-generated visitor token stored on the conversation.
-  A conversation is only writable while it is not 'closed'. Visitors cannot
-  read the agent roster, presence, leads, or other visitors' chats.
+- Anonymous browser-widget access: can INSERT conversations and customer
+  messages and can SELECT only its own conversation and messages, using the
+  browser-generated visitor token stored on that conversation. The live
+  website API uses its server-side service role and a separate visitor-token
+  hash. A conversation is only writable by the browser widget while it is not
+  'closed'. Visitors cannot read the agent roster, presence, leads, or other
+  visitors' chats.
 - Authenticated (workspace) access: active chat agents can read the roster of
   active agents, the presence table, conversations, messages, and handover
   requests. Agents can update conversations (take over, change status), insert
@@ -43,18 +44,17 @@ for now conversations route directly to human agents.
   applied to chat rows.
 
 4. Important notes
-- Conversation status 'ai_handling' is allowed for the future AI phase but the
-  website widget never assigns it for now.
-- The visitor token (a random UUID held in the visitor's browser local storage)
-  is the only way an anonymous visitor can read a conversation. Do not remove
-  it from the policies.
+- `visitor_token` supports the direct browser widget; `visitor_token_hash`
+  supports the live website API. Keep both columns for this combined setup.
+- The browser visitor token is a random UUID held in local storage and is used
+  by the direct-widget RLS policies. Do not remove it from those policies.
 */
 
 create extension if not exists pgcrypto;
 
 -- Agents roster -------------------------------------------------------------
 create table if not exists public.chat_agents (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid primary key,
   display_name text not null default '',
   is_active boolean not null default true,
   created_at timestamptz not null default now()
@@ -62,7 +62,7 @@ create table if not exists public.chat_agents (
 
 -- Agent presence ------------------------------------------------------------
 create table if not exists public.agent_presence (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  user_id uuid primary key,
   is_online boolean not null default false,
   last_seen timestamptz not null default now()
 );
@@ -74,14 +74,15 @@ create index if not exists agent_presence_online_seen_idx
 create table if not exists public.chat_conversations (
   id uuid primary key default gen_random_uuid(),
   visitor_token uuid not null default gen_random_uuid(),
+  visitor_token_hash text unique,
   customer_name text not null default '',
   customer_email text not null default '',
   language text not null default 'en'
     check (language in ('en', 'fr', 'de', 'es')),
-  source_page text not null default '',
-  status text not null default 'waiting_human'
+  source_page text,
+  status text not null default 'ai_handling'
     check (status in ('ai_handling', 'waiting_human', 'human_handling', 'closed')),
-  assigned_agent_id uuid references auth.users(id) on delete set null,
+  assigned_agent_id uuid,
   created_at timestamptz not null default now(),
   last_message_at timestamptz not null default now()
 );
@@ -97,7 +98,7 @@ create table if not exists public.chat_messages (
   conversation_id uuid not null references public.chat_conversations(id) on delete cascade,
   sender_type text not null
     check (sender_type in ('customer', 'agent', 'ai', 'system')),
-  sender_agent_id uuid references auth.users(id) on delete set null,
+  sender_agent_id uuid,
   content text not null check (char_length(content) between 1 and 4000),
   created_at timestamptz not null default now()
 );
@@ -109,10 +110,11 @@ create index if not exists chat_messages_conversation_created_idx
 create table if not exists public.chat_handover_requests (
   id uuid primary key default gen_random_uuid(),
   conversation_id uuid not null references public.chat_conversations(id) on delete cascade,
+  reason text not null default '',
   status text not null default 'pending'
     check (status in ('pending', 'accepted', 'resolved', 'cancelled')),
   requested_at timestamptz not null default now(),
-  handled_by uuid references auth.users(id) on delete set null,
+  handled_by uuid,
   handled_at timestamptz
 );
 
@@ -126,7 +128,7 @@ create table if not exists public.chat_leads (
   name text not null check (char_length(trim(name)) between 1 and 160),
   email text not null check (char_length(trim(email)) between 3 and 254),
   status text not null default 'new' check (status in ('new', 'contacted', 'qualified', 'won', 'lost')),
-  assigned_to uuid references auth.users(id) on delete set null,
+  assigned_to uuid,
   notes text not null default '',
   created_at timestamptz not null default now()
 );
@@ -150,6 +152,15 @@ revoke all on public.chat_messages from public, anon, authenticated;
 revoke all on public.chat_handover_requests from public, anon, authenticated;
 revoke all on public.chat_leads from public, anon, authenticated;
 
+grant all on table
+  public.chat_agents,
+  public.agent_presence,
+  public.chat_conversations,
+  public.chat_messages,
+  public.chat_handover_requests,
+  public.chat_leads
+to service_role;
+
 grant select on public.chat_agents to authenticated;
 grant select on public.agent_presence to authenticated;
 grant select, insert, update on public.chat_conversations to authenticated;
@@ -162,36 +173,13 @@ grant select, insert on public.chat_messages to anon;
 
 -- Roster policies -----------------------------------------------------------
 drop policy if exists "Active agents can view agent roster" on public.chat_agents;
-create policy "Active agents can view agent roster"
+drop policy if exists "Authenticated users can view active agent roster" on public.chat_agents;
+create policy "Authenticated users can view active agent roster"
 on public.chat_agents for select
 to authenticated
-using (
-  is_active = true
-  or exists (
-    select 1 from public.chat_agents roster_admin
-    where roster_admin.user_id = auth.uid()
-      and roster_admin.is_active = true
-  )
-);
+using (is_active = true or user_id = auth.uid());
 
 drop policy if exists "Administrators manage chat agents" on public.chat_agents;
-create policy "Administrators manage chat agents"
-on public.chat_agents for all
-to authenticated
-using (
-  exists (
-    select 1 from public.profiles p
-    where p.id = auth.uid()
-      and p.role = 'administrator'
-  )
-)
-with check (
-  exists (
-    select 1 from public.profiles p
-    where p.id = auth.uid()
-      and p.role = 'administrator'
-  )
-);
 
 -- Presence policies ---------------------------------------------------------
 drop policy if exists "Agents can view own presence" on public.agent_presence;

@@ -8,9 +8,10 @@ export function isWebsiteIntegrationConfigured() {
 
 export function isAuthorizedWebsiteRequest(authorization: string | null) {
   const expectedSecret = process.env.WEBSITE_SHARED_SECRET;
-  if (!expectedSecret || !authorization?.startsWith("Bearer ")) return false;
+  const match = authorization?.match(/^Bearer ([^\s]+)$/);
+  if (!expectedSecret || !match) return false;
 
-  const provided = Buffer.from(authorization.slice("Bearer ".length));
+  const provided = Buffer.from(match[1]);
   const expected = Buffer.from(expectedSecret);
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }

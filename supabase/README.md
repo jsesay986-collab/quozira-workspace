@@ -127,3 +127,15 @@ The migration trigger maps the legacy `role` value into `workspace_role` when a 
 The staff invitation form now offers **Admin**, **Manager**, and **Agent**. Existing supervisors are represented as `workspace_role = 'manager'` with `is_supervisor = true`. Owner and client accounts are not offered in staff invitations; clients must be linked to a customer during the client-portal phase.
 
 The file `supabase/chat_inbox_setup.sql` is for the separate **Quozira Chat** project, not Quozira Workspace. It adds chat-side presence and lead tables and additive lead fields. Do not run that file against Quozira Workspace.
+
+## Workspace live-chat integration
+
+The chat-specific server client uses `CHAT_SUPABASE_URL` first, then `SUPABASE_URL`, then `NEXT_PUBLIC_SUPABASE_URL`. It uses `CHAT_SUPABASE_SERVICE_ROLE_KEY` first, then `SUPABASE_SERVICE_ROLE_KEY`. The service-role key must be copied from **Project Settings → API Keys** for the database that holds the chat tables and stored only in the Workspace Vercel project's server environment.
+
+The current Inbox browser client and its Realtime subscriptions still use `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Therefore, for the current client-side Inbox to work, `CHAT_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` must point to the same Supabase project. Do not point the server chat client at a different project without first moving chat reads, writes, and Realtime behind an authenticated server API.
+
+For a fresh chat schema, apply `202612050002_website_chat_tables.sql.sql`, then `202612050003_chat_routing_and_leads.sql.sql`, then `chat_agent_presence_setup.sql`, then `chat_handoff_setup.sql`. Workspace user IDs are stored as UUID values and intentionally have no foreign keys to the chat project's `auth.users`; the server actions check Workspace roles before modifying the roster.
+
+For an existing chat database, do not rerun the fresh-schema migrations over live tables. Review the additive statements in `chat_agent_presence_setup.sql` and `chat_handoff_setup.sql` and run them manually in that chat project's **SQL Editor**. They do not delete data. `chat_handoff_setup.sql` adds the missing handoff reason column if needed, gives the server role explicit chat-table access, and creates the transaction-safe queue function used by `POST /api/chat/handoff`.
+
+The website's server-side integration request must use `POST` to the Workspace URL `/api/chat/handoff`, send `Authorization: Bearer <WEBSITE_SHARED_SECRET>` and `Content-Type: application/json`, and provide `conversationId` (a UUID) and `reason` (1–180 characters). The website should set an approximately eight-second request timeout; that client-side timeout must be implemented in the website project.
