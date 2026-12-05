@@ -7,10 +7,12 @@ import {
   ChevronDown,
   ClipboardCheck,
   FolderKanban,
+  Inbox,
   LayoutDashboard,
   Megaphone,
   MessageCircleMore,
   MessageSquareText,
+  ContactRound,
   Search,
   Settings,
   Users,
@@ -20,6 +22,7 @@ import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
 import { WorkspaceLiveUpdates } from "@/app/(workspace)/workspace-live-updates";
 import { WorkspacePresenceHeartbeat } from "@/app/(workspace)/workspace-presence-heartbeat";
+import { ChatAgentPresenceHeartbeat } from "@/app/(workspace)/chat-agent-presence-heartbeat";
 import { TawkWidget } from "@/app/(workspace)/tawk-widget";
 
 export const instant = false;
@@ -29,6 +32,8 @@ const mainNav = [
   { label: "My Schedule", href: "/schedule", icon: CalendarDays },
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Messages", href: "/messages", icon: MessageSquareText },
+  { label: "Chat inbox", href: "/chat-inbox", icon: Inbox },
+  { label: "Chat leads", href: "/chat-leads", icon: ContactRound },
   { label: "Employees", href: "/employees", icon: Users, roles: ["administrator", "manager", "supervisor"] },
   { label: "Conversations", href: "/conversations", icon: MessageCircleMore, roles: ["administrator", "manager", "supervisor"] },
 ];
@@ -128,6 +133,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const tawkIdsAreValid =
     /^[a-f\d]{24}$/i.test(tawkPropertyId) &&
     /^[a-z\d_-]{1,64}$/i.test(tawkWidgetId);
+  const chatPresenceConfigured = Boolean(
+    process.env.CHAT_SUPABASE_URL && process.env.CHAT_SUPABASE_SERVICE_ROLE_KEY,
+  );
 
   return (
     <div className="flex min-h-screen bg-[#f4f7f8] text-[#102a43]">
@@ -180,6 +188,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </header>
         <main className="flex-1 p-4 md:p-7">{children}</main>
         <WorkspacePresenceHeartbeat />
+        {chatPresenceConfigured && <ChatAgentPresenceHeartbeat />}
         {tawkIdsAreValid && (
           <TawkWidget propertyId={tawkPropertyId} widgetId={tawkWidgetId} />
         )}

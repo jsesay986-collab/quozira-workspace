@@ -6,6 +6,21 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export const instant = false;
 
+function getRoleLabel(role: string) {
+  switch (role) {
+    case "administrator":
+      return "Admin";
+    case "manager":
+      return "Manager";
+    case "supervisor":
+      return "Manager (Supervisor)";
+    case "employee":
+      return "Agent";
+    default:
+      return role;
+  }
+}
+
 export default async function UserManagementPage() {
   const { supabase, profile } = await requireRole(["administrator"]);
   const [profileResult, employeeResult, invitationResult] = await Promise.all([
@@ -93,7 +108,9 @@ export default async function UserManagementPage() {
                           </td>
                           <td className="px-5 py-4 text-[#486581]">{employee?.email ?? "—"}</td>
                           <td className="px-5 py-4 text-[#486581]">{employee?.employee_id ?? "—"}</td>
-                          <td className="px-5 py-4 capitalize text-[#486581]">{account.role}</td>
+                          <td className="px-5 py-4 capitalize text-[#486581]">
+                            {getRoleLabel(account.role)}
+                          </td>
                           <td className="px-5 py-4 text-[#486581]">
                             {!authUser?.email_confirmed_at
                               ? "Email not confirmed"
@@ -148,7 +165,9 @@ export default async function UserManagementPage() {
                   >
                     <div>
                       <p className="font-semibold text-[#102a43]">{invitation.email}</p>
-                      <p className="mt-0.5 capitalize text-[#829ab1]">{invitation.role}</p>
+                      <p className="mt-0.5 capitalize text-[#829ab1]">
+                        {getRoleLabel(invitation.role)}
+                      </p>
                     </div>
                     <span className="rounded-full bg-[#edf4ff] px-2.5 py-1 text-xs font-semibold capitalize text-[#3366cc]">
                       {invitation.status}

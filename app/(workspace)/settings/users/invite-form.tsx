@@ -9,7 +9,7 @@ export function InviteEmployeeForm({ enabled }: { enabled: boolean }) {
 
   return (
     <section className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm">
-      <h2 className="font-bold text-[#102a43]">Invite a worker</h2>
+      <h2 className="font-bold text-[#102a43]">Invite a team member</h2>
       <p className="mt-1 text-sm text-[#627d98]">
         They’ll receive an email invitation to set their password and join the workspace.
       </p>
@@ -54,14 +54,13 @@ export function InviteEmployeeForm({ enabled }: { enabled: boolean }) {
           <label className="text-sm font-semibold text-[#334e68]">
             Workspace role
             <select
-              name="role"
-              defaultValue="employee"
+              name="workspaceRole"
+              defaultValue="agent"
               className="mt-1.5 h-10 w-full rounded-lg border border-[#d9e2ec] bg-white px-3 font-normal outline-none focus:border-[#087f71]"
             >
-              <option value="employee">Worker / Employee</option>
-              <option value="supervisor">Supervisor</option>
+              <option value="agent">Agent</option>
               <option value="manager">Manager</option>
-              <option value="administrator">Administrator</option>
+              <option value="admin">Admin</option>
             </select>
           </label>
 

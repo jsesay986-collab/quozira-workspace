@@ -31,3 +31,9 @@ Apply `supabase/migrations/202612030001_phase1_foundation.sql` in Supabase befor
 Apply `supabase/migrations/202612040001_employee_onboarding_schedule.sql` for schedule assignments and employee-only data access policies.
 
 Employee invitations require `SUPABASE_SERVICE_ROLE_KEY` to be set only as a server environment variable (for example, in Vercel Project Settings → Environment Variables). Never prefix it with `NEXT_PUBLIC_` or commit its value. Public employee registration remains disabled; administrators invite users from **Settings → User Management**.
+
+## Website chat inbox
+
+The chat inbox connects to the website's Supabase project separately from the workspace database. Add `CHAT_SUPABASE_URL` and `CHAT_SUPABASE_SERVICE_ROLE_KEY` to the workspace's Vercel environment variables. Keep the service role key server-only; it is used only by `lib/supabase/chat-admin.ts`. Apply `supabase/chat_inbox_setup.sql` in the website project's Supabase SQL Editor to add the `agent_presence` and `chat_leads` tables. Redeploy the workspace after adding the variables.
+
+Signed-in workspace members can open **Chat inbox** to read conversations, take over, reply, return a conversation to Ben, or close it. The inbox and leads list poll for updates every three seconds. Agents can switch their presence online or offline; online presence check-ins continue while any authenticated workspace page is open.

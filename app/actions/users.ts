@@ -10,8 +10,14 @@ const inviteSchema = z.object({
   fullName: z.string().trim().min(2, "Enter the employee's full name.").max(100),
   email: z.email("Enter a valid email address.").trim().toLowerCase(),
   jobTitle: z.string().trim().max(100).optional(),
-  role: z.enum(["administrator", "manager", "supervisor", "employee"]),
+  workspaceRole: z.enum(["admin", "manager", "agent"]),
 });
+
+const legacyRoleByWorkspaceRole = {
+  admin: "administrator",
+  manager: "manager",
+  agent: "employee",
+} as const;
 
 export type InviteEmployeeState = {
   error?: string;
@@ -26,7 +32,7 @@ export async function inviteEmployee(
     fullName: formData.get("fullName"),
     email: formData.get("email"),
     jobTitle: formData.get("jobTitle") ?? "",
-    role: formData.get("role"),
+    workspaceRole: formData.get("workspaceRole"),
   });
 
   if (!parsed.success) {
@@ -164,7 +170,7 @@ export async function inviteEmployee(
       id: authUserId,
       organization_id: profile.organization_id,
       full_name: parsed.data.fullName,
-      role: parsed.data.role,
+      role: legacyRoleByWorkspaceRole[parsed.data.workspaceRole],
       is_active: false,
     },
     { onConflict: "id" },
@@ -196,7 +202,7 @@ export async function inviteEmployee(
     {
       organization_id: profile.organization_id,
       email: parsed.data.email,
-      role: parsed.data.role,
+      role: legacyRoleByWorkspaceRole[parsed.data.workspaceRole],
       invited_by: user.id,
       status: invitationSent || !existingUserConfirmed ? "pending" : "accepted",
       expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
@@ -216,7 +222,7 @@ export async function inviteEmployee(
     action: existingAccountLinked ? "existing_account_added_as_employee" : "employee_invited",
     entity_type: "employee",
     entity_id: authUserId,
-    metadata: { role: parsed.data.role },
+    metadata: { workspace_role: parsed.data.workspaceRole },
   });
 
   if (auditError) {

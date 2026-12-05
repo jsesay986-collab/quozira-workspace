@@ -103,3 +103,36 @@ Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts 
 8. **Online** on Performance means a recent authenticated QUOZIRA check-in (within 90 seconds). It does not show whether an agent is available in Tawk.to. Performance workload totals use project records; they are not quality or productivity scores.
 
 Apply each migration only once and in order. If a previous migration failed partway through, stop and inspect the SQL Editor error before retrying; do not rerun earlier foundation migrations against a live database.
+
+## Phase 1: canonical roles
+
+Before changing roles, make a database backup from **Quozira Workspace** using **Project Settings → Database → Backups** if that option is available. Also export the `profiles` and `invitations` tables as CSV from **Table Editor** and keep the files somewhere private.
+
+After migrations `202612030001` through `202612040004` have been applied, run `supabase/migrations/202612050001_canonical_workspace_roles.sql` in the **Quozira Workspace** SQL Editor. It adds `workspace_role` and `is_supervisor` fields alongside the existing role fields and maps old role values to the new names. It does not delete or overwrite the legacy `role` column or its existing values.
+
+To mark the CEO account as the single owner, copy that account's user ID from **Quozira Workspace → Authentication → Users**, then run this in the same SQL Editor after replacing the placeholder with that UUID:
+
+```sql
+do $$
+declare
+  owner_user_id uuid := 'REPLACE_WITH_OWNER_USER_UUID';
+begin
+  update public.profiles
+  set workspace_role = 'owner'
+  where id = owner_user_id
+    and role::text = 'administrator'
+    and organization_id is not null
+    and is_active = true;
+
+  if not found then
+    raise exception 'No active administrator profile matched that user ID.';
+  end if;
+end
+$$;
+```
+
+The migration trigger maps the legacy `role` value into `workspace_role` when a profile or invitation is created or its legacy role changes. It never writes to the legacy `role` column. For the owner account to keep access to existing administrator-only pages, promote an active profile whose legacy role is already `administrator`. Do not select an ID from Quozira Chat; this must be the Quozira Workspace Auth user ID.
+
+The staff invitation form now offers **Admin**, **Manager**, and **Agent**. Existing supervisors are represented as `workspace_role = 'manager'` with `is_supervisor = true`. Owner and client accounts are not offered in staff invitations; clients must be linked to a customer during the client-portal phase.
+
+The file `supabase/chat_inbox_setup.sql` is for the separate **Quozira Chat** project, not Quozira Workspace. It adds chat-side presence and lead tables and additive lead fields. Do not run that file against Quozira Workspace.
