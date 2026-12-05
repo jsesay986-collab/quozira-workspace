@@ -29,7 +29,7 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   const pathname = request.nextUrl.pathname;
-  const publicRoutes = ["/login", "/forgot-password", "/update-password", "/auth"];
+  const publicRoutes = ["/login", "/forgot-password", "/update-password", "/auth", "/embed"];
 
   if (!user && !publicRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
     const url = request.nextUrl.clone();
