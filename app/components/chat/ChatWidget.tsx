@@ -68,9 +68,13 @@ export default function ChatWidget({ supabaseUrl, supabaseKey }: { supabaseUrl: 
 
   useEffect(() => {
     if (!isOpen || !conversationId) return;
-    void loadMessages(conversationId);
-    const timer = window.setInterval(() => void loadMessages(conversationId), 5000);
-    return () => window.clearInterval(timer);
+    const refresh = () => void loadMessages(conversationId);
+    const firstRefresh = window.setTimeout(refresh, 0);
+    const timer = window.setInterval(refresh, 5000);
+    return () => {
+      window.clearTimeout(firstRefresh);
+      window.clearInterval(timer);
+    };
   }, [conversationId, isOpen, loadMessages]);
 
   useEffect(() => {

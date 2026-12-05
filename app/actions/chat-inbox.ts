@@ -12,6 +12,13 @@ const replySchema = z.object({
 
 const conversationStatusSchema = z.enum(["human_handling", "ai_handling", "closed"]);
 
+function presenceErrorMessage(message: string, action: string) {
+  if (/agent_presence.*(schema cache|does not exist|not found)/i.test(message)) {
+    return "Chat availability is not set up in the chat database. Run supabase/chat_agent_presence_setup.sql in the Supabase project that contains the website chat tables, then try again.";
+  }
+  return `${action}: ${message}`;
+}
+
 export type ChatReplyState = { error?: string; success?: string } | null;
 
 export async function replyToChatConversation(
@@ -127,7 +134,10 @@ export async function setChatAgentPresence(isOnline: boolean) {
   );
 
   if (error) {
-    return { isOnline: false, error: `Your online status could not be saved: ${error.message}` };
+    return {
+      isOnline: false,
+      error: presenceErrorMessage(error.message, "Your online status could not be saved"),
+    };
   }
 
   revalidatePath("/chat-inbox");
@@ -156,7 +166,10 @@ export async function refreshChatAgentPresence() {
     .maybeSingle();
 
   if (presenceError) {
-    return { isOnline: false, error: `Your online status could not be checked: ${presenceError.message}` };
+    return {
+      isOnline: false,
+      error: presenceErrorMessage(presenceError.message, "Your online status could not be checked"),
+    };
   }
   if (!presence?.is_online) {
     return { isOnline: false };

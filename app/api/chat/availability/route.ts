@@ -1,27 +1,19 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  isAuthorizedWebsiteRequest,
+  isWebsiteIntegrationConfigured,
+} from "@/lib/chat-integration-auth";
 import { getAnyChatAgentOnlineStatus } from "@/lib/supabase/chat-admin";
 
-function isAuthorized(request: NextRequest) {
-  const expectedSecret = process.env.WEBSITE_SHARED_SECRET;
-  const authorization = request.headers.get("authorization");
-  if (!expectedSecret || !authorization?.startsWith("Bearer ")) return false;
-
-  const providedSecret = authorization.slice("Bearer ".length);
-  const expected = Buffer.from(expectedSecret);
-  const provided = Buffer.from(providedSecret);
-  return expected.length === provided.length && timingSafeEqual(expected, provided);
-}
-
 export async function GET(request: NextRequest) {
-  if (!process.env.WEBSITE_SHARED_SECRET) {
+  if (!isWebsiteIntegrationConfigured()) {
     return NextResponse.json(
       { error: "Chat availability integration is not configured." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  if (!isAuthorized(request)) {
+  if (!isAuthorizedWebsiteRequest(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
