@@ -52,6 +52,22 @@ interface HandoverRequest {
   status: "pending" | "accepted" | "resolved" | "cancelled";
 }
 
+function conversationFilter(
+  conversation: Conversation,
+  userId: string,
+  pendingConversationIds: Set<string>,
+): ChatFilter | null {
+  if (conversation.status === "waiting_human" || pendingConversationIds.has(conversation.id)) {
+    return "needs";
+  }
+  if (conversation.status === "human_handling" && conversation.assigned_agent_id === userId) {
+    return "mine";
+  }
+  if (conversation.status === "ai_handling") return "ai";
+  if (conversation.status === "closed") return "closed";
+  return null;
+}
+
 const filters: Array<{ id: ChatFilter; label: string }> = [
   { id: "needs", label: "Needs a person" },
   { id: "mine", label: "Mine" },
@@ -151,26 +167,32 @@ export function ChatInbox({
     const handoverRows = (handoversResult.data ?? []) as HandoverRequest[];
     setHandoverRequests(handoverRows);
     const pendingIds = new Set(handoverRows.map((request) => request.conversation_id));
-    setSelectedId((current) => {
-      if (current && conversationRows.some((conversation) => conversation.id === current)) {
-        return current;
+    const linkedConversation = conversationRows.find(
+      (conversation) => conversation.id === initialConversationId,
+    );
+    if (linkedConversation) {
+      const linkedFilter = conversationFilter(linkedConversation, userId, pendingIds);
+      if (linkedFilter) {
+        setFilter(linkedFilter);
+        setSelectedId(linkedConversation.id);
+      } else {
+        setSelectedId(null);
       }
-      if (initialConversationId && conversationRows.some((conversation) => conversation.id === initialConversationId)) {
-        return initialConversationId;
-      }
-      return (
-        conversationRows.find(
-          (conversation) =>
-            conversation.status === "waiting_human" || pendingIds.has(conversation.id),
-        )?.id ??
-        conversationRows[0]?.id ??
-        null
+    } else {
+      const visibleConversations = conversationRows.filter(
+        (conversation) => conversationFilter(conversation, userId, pendingIds) === filter,
       );
-    });
+      setSelectedId((current) =>
+        current && visibleConversations.some((conversation) => conversation.id === current)
+          ? current
+          : visibleConversations[0]?.id ?? null,
+      );
+    }
 
     const conversationIds = conversationRows.map((conversation) => conversation.id);
     if (conversationIds.length === 0) {
       setMessages([]);
+      setSelectedId(null);
       return;
     }
 
@@ -234,7 +256,7 @@ export function ChatInbox({
         setAgentNames(names);
       }
     }
-  }, [initialConversationId, selectedId, supabase]);
+  }, [filter, initialConversationId, selectedId, supabase, userId]);
 
   useEffect(() => {
     let active = true;
@@ -276,13 +298,18 @@ export function ChatInbox({
       onlineRef.current = online;
       setIsOnline(online);
       setAgentCheckComplete(true);
-      await loadChat();
     }
     void checkAgent();
     return () => {
       active = false;
     };
-  }, [loadChat, supabase, userId]);
+  }, [supabase, userId]);
+
+  useEffect(() => {
+    if (!agentCheckComplete || !agent?.is_active) return;
+    const timer = window.setTimeout(() => void loadChat(), 0);
+    return () => window.clearTimeout(timer);
+  }, [agent?.is_active, agentCheckComplete, loadChat]);
 
   useEffect(() => {
     if (!agentCheckComplete || !agent?.is_active) return;
@@ -339,16 +366,9 @@ export function ChatInbox({
 
   const filteredConversations = useMemo(() => {
     return conversations
-      .filter((conversation) => {
-        if (filter === "needs") {
-          return conversation.status === "waiting_human" || pendingConversationIds.has(conversation.id);
-        }
-        if (filter === "mine") {
-          return conversation.status === "human_handling" && conversation.assigned_agent_id === userId;
-        }
-        if (filter === "ai") return conversation.status === "ai_handling";
-        return conversation.status === "closed";
-      })
+      .filter((conversation) =>
+        conversationFilter(conversation, userId, pendingConversationIds) === filter,
+      )
       .sort((a, b) =>
         new Date(b.last_message_at ?? b.created_at).getTime() -
         new Date(a.last_message_at ?? a.created_at).getTime(),
@@ -356,7 +376,7 @@ export function ChatInbox({
   }, [conversations, filter, pendingConversationIds, userId]);
 
   const selectedConversation =
-    conversations.find((conversation) => conversation.id === selectedId) ?? null;
+    filteredConversations.find((conversation) => conversation.id === selectedId) ?? null;
 
   const selectedMessages = useMemo(
     () =>
@@ -368,16 +388,10 @@ export function ChatInbox({
 
   const chooseFilter = (nextFilter: ChatFilter) => {
     setFilter(nextFilter);
-    const nextConversations = conversations.filter((conversation) => {
-      if (nextFilter === "needs") {
-        return conversation.status === "waiting_human" || pendingConversationIds.has(conversation.id);
-      }
-      if (nextFilter === "mine") {
-        return conversation.status === "human_handling" && conversation.assigned_agent_id === userId;
-      }
-      if (nextFilter === "ai") return conversation.status === "ai_handling";
-      return conversation.status === "closed";
-    });
+    const nextConversations = conversations.filter(
+      (conversation) =>
+        conversationFilter(conversation, userId, pendingConversationIds) === nextFilter,
+    );
     setSelectedId(nextConversations[0]?.id ?? null);
   };
 

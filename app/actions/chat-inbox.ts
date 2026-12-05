@@ -105,6 +105,18 @@ export async function setChatAgentPresence(isOnline: boolean) {
 
   const { user } = await requireUser();
   const chatSupabase = createChatAdminClient();
+  const { data: agent, error: agentError } = await chatSupabase
+    .from("chat_agents")
+    .select("is_active")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (agentError) {
+    return { isOnline: false, error: `Your chat-agent access could not be checked: ${agentError.message}` };
+  }
+  if (!agent?.is_active) {
+    return { isOnline: false, error: "Your account is not active as a chat agent." };
+  }
+
   const { error } = await chatSupabase.from("agent_presence").upsert(
     {
       user_id: user.id,
@@ -125,6 +137,18 @@ export async function setChatAgentPresence(isOnline: boolean) {
 export async function refreshChatAgentPresence() {
   const { user } = await requireUser();
   const chatSupabase = createChatAdminClient();
+  const { data: agent, error: agentError } = await chatSupabase
+    .from("chat_agents")
+    .select("is_active")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (agentError) {
+    return { isOnline: false, error: `Your chat-agent access could not be checked: ${agentError.message}` };
+  }
+  if (!agent?.is_active) {
+    return { isOnline: false, error: "Your account is not active as a chat agent." };
+  }
+
   const { data: presence, error: presenceError } = await chatSupabase
     .from("agent_presence")
     .select("is_online, last_seen")

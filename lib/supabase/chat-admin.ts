@@ -32,6 +32,43 @@ export async function getChatAgentOnlineStatus(userId: string) {
 
   const lastSeen = data?.last_seen ? Date.parse(data.last_seen) : 0;
   return {
-    isOnline: Boolean(data?.is_online && lastSeen >= Date.now() - 90_000),
+    isOnline: Boolean(
+      data?.is_online &&
+      Number.isFinite(lastSeen) &&
+      lastSeen >= Date.now() - 120_000 &&
+      lastSeen <= Date.now() + 30_000,
+    ),
   };
+}
+
+export async function getAnyChatAgentOnlineStatus() {
+  const chatSupabase = createChatAdminClient();
+  const { data: agents, error: agentsError } = await chatSupabase
+    .from("chat_agents")
+    .select("user_id")
+    .eq("is_active", true)
+    .limit(1000);
+  if (agentsError) {
+    return { isOnline: false, error: agentsError.message };
+  }
+
+  const agentIds = (agents ?? []).map((agent) => agent.user_id);
+  if (agentIds.length === 0) {
+    return { isOnline: false };
+  }
+
+  const { data, error } = await chatSupabase
+    .from("agent_presence")
+    .select("user_id")
+    .eq("is_online", true)
+    .gte("last_seen", new Date(Date.now() - 120_000).toISOString())
+    .lte("last_seen", new Date(Date.now() + 30_000).toISOString())
+    .in("user_id", agentIds)
+    .limit(1);
+
+  if (error) {
+    return { isOnline: false, error: error.message };
+  }
+
+  return { isOnline: (data?.length ?? 0) > 0 };
 }
