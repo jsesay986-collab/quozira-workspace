@@ -15,7 +15,28 @@ grant all on table
   public.chat_handover_requests
 to service_role;
 
-grant execute on function public.is_chat_agent_online() to service_role;
+create or replace function public.is_chat_agent_online()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (
+    select 1
+    from public.chat_agents as agent
+    join public.agent_presence as presence on presence.user_id = agent.user_id
+    where agent.is_active = true
+      and presence.is_online = true
+      and presence.last_seen >= now() - interval '2 minutes'
+      and presence.last_seen <= now() + interval '30 seconds'
+  );
+$function$;
+
+revoke all on function public.is_chat_agent_online()
+  from public, anon, authenticated;
+grant execute on function public.is_chat_agent_online()
+  to anon, authenticated, service_role;
 
 create or replace function public.queue_chat_handover(
   p_conversation_id uuid,
