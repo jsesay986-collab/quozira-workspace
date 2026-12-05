@@ -1,8 +1,10 @@
 import { UserRoundCog } from "lucide-react";
 import { InviteEmployeeForm } from "@/app/(workspace)/settings/users/invite-form";
 import { AccessToggle } from "@/app/(workspace)/settings/users/access-toggle";
+import { ChatAgentToggle } from "@/app/(workspace)/settings/users/chat-agent-toggle";
 import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createChatAdminClient } from "@/lib/supabase/chat-admin";
 
 export const instant = false;
 
@@ -23,7 +25,7 @@ function getRoleLabel(role: string) {
 
 export default async function UserManagementPage() {
   const { supabase, profile } = await requireRole(["administrator"]);
-  const [profileResult, employeeResult, invitationResult] = await Promise.all([
+  const [profileResult, employeeResult, invitationResult, chatAgentResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, full_name, role, is_active, created_at")
@@ -34,6 +36,9 @@ export default async function UserManagementPage() {
       .from("invitations")
       .select("email, role, status, expires_at")
       .order("created_at", { ascending: false }),
+    createChatAdminClient()
+      .from("chat_agents")
+      .select("user_id, is_active"),
   ]);
   let authUsers: Array<{
     id: string;
@@ -51,6 +56,7 @@ export default async function UserManagementPage() {
     profileResult.error?.message ??
     employeeResult.error?.message ??
     invitationResult.error?.message ??
+    chatAgentResult.error?.message ??
     authUsersError;
 
   const employeesByProfile = new Map(
@@ -59,6 +65,9 @@ export default async function UserManagementPage() {
   const profiles = profileResult.data ?? [];
   const invitations = invitationResult.data ?? [];
   const authUsersById = new Map(authUsers.map((authUser) => [authUser.id, authUser]));
+  const activeChatAgents = new Set(
+    (chatAgentResult.data ?? []).filter((agent) => agent.is_active).map((agent) => agent.user_id),
+  );
 
   return (
     <div>
@@ -95,6 +104,7 @@ export default async function UserManagementPage() {
                       <th className="px-5 py-3 font-semibold">Invitation</th>
                       <th className="px-5 py-3 font-semibold">Last sign-in</th>
                       <th className="px-5 py-3 font-semibold">Access</th>
+                      <th className="px-5 py-3 font-semibold">Live chat</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#edf1f5]">
@@ -137,6 +147,26 @@ export default async function UserManagementPage() {
                                   profileId={account.id}
                                   active={account.is_active}
                                   disabled={account.id === profile.id}
+                                />
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex flex-col items-start gap-2">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                  activeChatAgents.has(account.id)
+                                    ? "bg-[#edf4ff] text-[#3366cc]"
+                                    : "bg-[#f0f4f8] text-[#627d98]"
+                                }`}
+                              >
+                                {activeChatAgents.has(account.id) ? "Chat agent" : "Not an agent"}
+                              </span>
+                              {process.env.SUPABASE_SERVICE_ROLE_KEY && (
+                                <ChatAgentToggle
+                                  profileId={account.id}
+                                  isAgent={activeChatAgents.has(account.id)}
+                                  disabled={!account.is_active}
                                 />
                               )}
                             </div>
