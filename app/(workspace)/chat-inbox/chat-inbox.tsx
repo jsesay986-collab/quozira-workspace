@@ -9,6 +9,10 @@ import {
   Send,
   UserCheck,
 } from "lucide-react";
+import {
+  refreshChatAgentPresence,
+  setChatAgentPresence,
+} from "@/app/actions/chat-inbox";
 import { createClient } from "@/lib/supabase/client";
 
 type ChatStatus = "ai_handling" | "waiting_human" | "human_handling" | "closed";
@@ -19,7 +23,6 @@ interface ChatAgent {
   user_id: string;
   display_name: string | null;
   is_active: boolean;
-  last_seen_at: string | null;
 }
 
 interface Conversation {
@@ -240,7 +243,7 @@ export function ChatInbox({
       setAgentCheckError("");
       const { data, error } = await supabase
         .from("chat_agents")
-        .select("user_id, display_name, is_active, last_seen_at")
+        .select("user_id, display_name, is_active")
         .eq("user_id", userId)
         .maybeSingle();
       if (!active) return;
@@ -255,10 +258,21 @@ export function ChatInbox({
         return;
       }
       setAgent(data as ChatAgent);
-      const lastSeenAt = data.last_seen_at ? Date.parse(data.last_seen_at) : Number.NaN;
-      const online = Number.isFinite(lastSeenAt)
-        && lastSeenAt <= Date.now() + 30_000
-        && Date.now() - lastSeenAt <= 120_000;
+      let presence: Awaited<ReturnType<typeof refreshChatAgentPresence>>;
+      try {
+        presence = await refreshChatAgentPresence();
+      } catch (error) {
+        setAgentCheckError(
+          `Chat availability could not be checked: ${error instanceof Error ? error.message : "Please try again."}`,
+        );
+        setAgentCheckComplete(true);
+        return;
+      }
+      if (!active) return;
+      if (presence.error) {
+        setActionError(presence.error);
+      }
+      const online = presence.isOnline;
       onlineRef.current = online;
       setIsOnline(online);
       setAgentCheckComplete(true);
@@ -294,7 +308,8 @@ export function ChatInbox({
   useEffect(() => {
     const setOfflineOnExit = () => {
       if (onlineRef.current) {
-        void supabase.rpc("chat_agent_go_offline");
+        onlineRef.current = false;
+        void setChatAgentPresence(false);
       }
     };
     window.addEventListener("pagehide", setOfflineOnExit);
@@ -371,18 +386,18 @@ export function ChatInbox({
     setPresencePending(true);
     try {
       if (isOnline) {
-        const { error } = await supabase.rpc("chat_agent_go_offline");
-        if (error) {
-          setActionError(`You could not go offline: ${error.message}`);
+        const result = await setChatAgentPresence(false);
+        if (result.error) {
+          setActionError(result.error);
           return;
         }
         onlineRef.current = false;
         setIsOnline(false);
         return;
       }
-      const { error } = await supabase.rpc("chat_agent_heartbeat");
-      if (error) {
-        setActionError(`You could not go online: ${error.message}`);
+      const result = await setChatAgentPresence(true);
+      if (result.error) {
+        setActionError(result.error);
         return;
       }
       onlineRef.current = true;
@@ -398,13 +413,15 @@ export function ChatInbox({
     if (!isOnline) return;
     const heartbeat = window.setInterval(async () => {
       try {
-        const { error } = await supabase.rpc("chat_agent_heartbeat");
-        if (error) {
-          setActionError(`Your online status could not be refreshed: ${error.message}`);
+        const result = await refreshChatAgentPresence();
+        if (result.error) {
+          setActionError(result.error);
         } else {
-          setActionError((current) =>
-            current.startsWith("Your online status could not be refreshed:") ? "" : current,
-          );
+          onlineRef.current = result.isOnline;
+          setIsOnline(result.isOnline);
+          if (!result.isOnline) {
+            setActionError("Your chat availability expired. Switch Online to resume receiving chats.");
+          }
         }
       } catch (error) {
         setActionError(
@@ -413,7 +430,7 @@ export function ChatInbox({
       }
     }, 30_000);
     return () => window.clearInterval(heartbeat);
-  }, [isOnline, supabase]);
+  }, [isOnline]);
 
   const takeOver = async () => {
     if (!selectedConversation) return;

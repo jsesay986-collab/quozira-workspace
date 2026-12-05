@@ -127,7 +127,7 @@ export async function refreshChatAgentPresence() {
   const chatSupabase = createChatAdminClient();
   const { data: presence, error: presenceError } = await chatSupabase
     .from("agent_presence")
-    .select("is_online")
+    .select("is_online, last_seen")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -135,6 +135,19 @@ export async function refreshChatAgentPresence() {
     return { isOnline: false, error: `Your online status could not be checked: ${presenceError.message}` };
   }
   if (!presence?.is_online) {
+    return { isOnline: false };
+  }
+
+  const lastSeenAt = Date.parse(presence.last_seen);
+  if (!Number.isFinite(lastSeenAt) || Date.now() - lastSeenAt > 120_000 || lastSeenAt > Date.now() + 30_000) {
+    const { error } = await chatSupabase
+      .from("agent_presence")
+      .update({ is_online: false })
+      .eq("user_id", user.id)
+      .eq("is_online", true);
+    if (error) {
+      return { isOnline: false, error: `Your expired online status could not be cleared: ${error.message}` };
+    }
     return { isOnline: false };
   }
 
