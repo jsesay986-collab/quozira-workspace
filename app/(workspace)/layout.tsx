@@ -22,7 +22,6 @@ import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
 import { WorkspaceLiveUpdates } from "@/app/(workspace)/workspace-live-updates";
 import { WorkspacePresenceHeartbeat } from "@/app/(workspace)/workspace-presence-heartbeat";
-import { ChatAgentPresenceHeartbeat } from "@/app/(workspace)/chat-agent-presence-heartbeat";
 import { TawkWidget } from "@/app/(workspace)/tawk-widget";
 
 export const instant = false;
@@ -32,7 +31,7 @@ const mainNav = [
   { label: "My Schedule", href: "/schedule", icon: CalendarDays },
   { label: "Projects", href: "/projects", icon: FolderKanban },
   { label: "Messages", href: "/messages", icon: MessageSquareText },
-  { label: "Chat inbox", href: "/chat-inbox", icon: Inbox },
+  { label: "Inbox", href: "/chat-inbox", icon: Inbox },
   { label: "Chat leads", href: "/chat-leads", icon: ContactRound },
   { label: "Employees", href: "/employees", icon: Users, roles: ["administrator", "manager", "supervisor"] },
   { label: "Conversations", href: "/conversations", icon: MessageCircleMore, roles: ["administrator", "manager", "supervisor"] },
@@ -63,7 +62,7 @@ function NavGroup({
   role,
 }: {
   title: string;
-  items: Array<{ label: string; href: string; icon: typeof Users; roles?: string[]; external?: boolean }>;
+  items: Array<{ label: string; href: string; icon: typeof Users; roles?: string[]; external?: boolean; badge?: number }>;
   role: WorkspaceRole;
 }) {
   const visibleItems = items.filter((item) => !item.roles || item.roles.includes(role));
@@ -85,7 +84,12 @@ function NavGroup({
                 className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#d9e2ec] transition hover:bg-white/7 hover:text-white"
               >
                 <Icon size={18} strokeWidth={1.8} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-[#0b1f33]">
+                    {item.badge > 99 ? "99+" : item.badge}
+                  </span>
+                )}
               </a>
             ) : (
               <Link
@@ -94,7 +98,12 @@ function NavGroup({
                 className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium text-[#d9e2ec] transition hover:bg-white/7 hover:text-white"
               >
                 <Icon size={18} strokeWidth={1.8} />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-[#0b1f33]">
+                    {item.badge > 99 ? "99+" : item.badge}
+                  </span>
+                )}
               </Link>
             )
           );
@@ -106,7 +115,11 @@ function NavGroup({
 
 export default async function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   const { supabase, user, profile } = await requireUser();
-  const [unreadMessagesResult, unreadAnnouncementsResult] = await Promise.all([
+  const [
+    unreadMessagesResult,
+    unreadAnnouncementsResult,
+    chatAgentResult,
+  ] = await Promise.all([
     supabase
       .from("workspace_messages")
       .select("id", { count: "exact", head: true })
@@ -117,6 +130,12 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       .select("id", { count: "exact", head: true })
       .eq("recipient_profile_id", user.id)
       .is("read_at", null),
+    supabase
+      .from("chat_agents")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle(),
   ]);
   const unreadCount = (unreadMessagesResult.count ?? 0) + (unreadAnnouncementsResult.count ?? 0);
   const notificationSetupError =
@@ -133,8 +152,29 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   const tawkIdsAreValid =
     /^[a-f\d]{24}$/i.test(tawkPropertyId) &&
     /^[a-z\d_-]{1,64}$/i.test(tawkWidgetId);
-  const chatPresenceConfigured = Boolean(
-    process.env.CHAT_SUPABASE_URL && process.env.CHAT_SUPABASE_SERVICE_ROLE_KEY,
+  let chatNeedsPersonCount = 0;
+  if (chatAgentResult.data && !chatAgentResult.error) {
+    const [waitingResult, handoverResult] = await Promise.all([
+      supabase
+        .from("chat_conversations")
+        .select("id")
+        .eq("status", "waiting_human")
+        .limit(500),
+      supabase
+        .from("chat_handover_requests")
+        .select("conversation_id")
+        .eq("status", "pending")
+        .limit(500),
+    ]);
+    const ids = new Set<string>();
+    for (const row of waitingResult.data ?? []) ids.add(row.id);
+    for (const row of handoverResult.data ?? []) ids.add(row.conversation_id);
+    chatNeedsPersonCount = ids.size;
+  }
+  const mainNavWithBadge = mainNav.map((item) =>
+    item.href === "/chat-inbox"
+      ? { ...item, badge: chatNeedsPersonCount }
+      : item,
   );
 
   return (
@@ -149,7 +189,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </Link>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <NavGroup title="Main" items={mainNav} role={role} />
+          <NavGroup title="Main" items={mainNavWithBadge} role={role} />
           <NavGroup title="Management" items={managementNav} role={role} />
           <NavGroup title="Workspace" items={workspaceNav} role={role} />
           <NavGroup title="Settings" items={settingsNav} role={role} />
@@ -188,7 +228,6 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </header>
         <main className="flex-1 p-4 md:p-7">{children}</main>
         <WorkspacePresenceHeartbeat />
-        {chatPresenceConfigured && <ChatAgentPresenceHeartbeat />}
         {tawkIdsAreValid && (
           <TawkWidget propertyId={tawkPropertyId} widgetId={tawkWidgetId} />
         )}
