@@ -16,13 +16,11 @@ import {
   Search,
   Settings,
   Users,
-  ExternalLink,
 } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { requireUser, type WorkspaceRole } from "@/lib/auth";
 import { WorkspaceLiveUpdates } from "@/app/(workspace)/workspace-live-updates";
 import { WorkspacePresenceHeartbeat } from "@/app/(workspace)/workspace-presence-heartbeat";
-import { TawkWidget } from "@/app/(workspace)/tawk-widget";
 
 export const instant = false;
 
@@ -47,11 +45,9 @@ const workspaceNav = [
   { label: "Tasks", href: "/tasks", icon: ClipboardCheck, roles: ["administrator", "manager", "supervisor"] },
   { label: "Announcements", href: "/announcements", icon: Megaphone },
   { label: "Notifications", href: "/notifications", icon: Bell },
-  { label: "Tawk.to", href: "https://dashboard.tawk.to", icon: ExternalLink, external: true },
 ];
 
 const settingsNav = [
-  { label: "Tawk.to Integration", href: "/settings/integration", icon: Settings, roles: ["administrator"] },
   { label: "User Management", href: "/settings/users", icon: Users, roles: ["administrator"] },
   { label: "Settings", href: "/settings", icon: Settings, roles: ["administrator", "manager"] },
 ];
@@ -147,11 +143,6 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const tawkPropertyId = process.env.NEXT_PUBLIC_TAWK_PROPERTY_ID ?? "";
-  const tawkWidgetId = process.env.NEXT_PUBLIC_TAWK_WIDGET_ID ?? "";
-  const tawkIdsAreValid =
-    /^[a-f\d]{24}$/i.test(tawkPropertyId) &&
-    /^[a-z\d_-]{1,64}$/i.test(tawkWidgetId);
   let chatNeedsPersonCount = 0;
   if (chatAgentResult.data && !chatAgentResult.error) {
     const [waitingResult, handoverResult] = await Promise.all([
@@ -216,6 +207,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
             userId={user.id}
             unreadCount={unreadCount ?? 0}
             setupError={notificationSetupError}
+            isChatAgent={Boolean(chatAgentResult.data && !chatAgentResult.error)}
           />
           <div className="flex items-center gap-3 border-l border-[#d9e2ec] pl-4">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#087f71] text-xs font-bold text-white">{initials}</div>
@@ -228,9 +220,6 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
         </header>
         <main className="flex-1 p-4 md:p-7">{children}</main>
         <WorkspacePresenceHeartbeat />
-        {tawkIdsAreValid && (
-          <TawkWidget propertyId={tawkPropertyId} widgetId={tawkWidgetId} />
-        )}
       </div>
     </div>
   );

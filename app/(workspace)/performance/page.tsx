@@ -48,11 +48,12 @@ export default async function PerformancePage() {
   const presenceByProfile = new Map(
     (presenceResult.data ?? []).map((presence) => [presence.profile_id, presence.last_seen_at]),
   );
-  const projectCounts = new Map<string, { active: number; completed: number }>();
+  const projectCounts = new Map<string, { active: number; onHold: number; completed: number }>();
   const addProjectCount = (profileId: string, status: string) => {
-    const counts = projectCounts.get(profileId) ?? { active: 0, completed: 0 };
+    const counts = projectCounts.get(profileId) ?? { active: 0, onHold: 0, completed: 0 };
     if (status === "completed") counts.completed += 1;
-    else counts.active += 1;
+    else if (status === "on_hold") counts.onHold += 1;
+    else if (status === "active") counts.active += 1;
     projectCounts.set(profileId, counts);
   };
   for (const project of projectsResult.data ?? []) {
@@ -66,13 +67,14 @@ export default async function PerformancePage() {
   }
 
   const members = (profilesResult.data ?? []).map((person) => {
-    const counts = projectCounts.get(person.id) ?? { active: 0, completed: 0 };
+    const counts = projectCounts.get(person.id) ?? { active: 0, onHold: 0, completed: 0 };
 
     return {
       id: person.id,
       name: person.full_name ?? "Workspace member",
       role: person.role,
       activeProjects: counts.active,
+      onHoldProjects: counts.onHold,
       completedProjects: counts.completed,
       lastSeenAt: presenceByProfile.get(person.id) ?? null,
     };

@@ -13,7 +13,7 @@ The current implementation provides:
 - Database-backed active-employee dashboard count
 - Employee directory and administrator-only user invitations
 - Administrator-controlled account activation with email-confirmation and last-sign-in status
-- Employee-facing dashboard, private schedule view, and Tawk.to link
+- Employee-facing dashboard, private schedule view, and workspace chat inbox
 - Organisation, profile, employee, and invitation foundations
 - Row Level Security policies
 - Phase 1 Supabase migration

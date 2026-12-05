@@ -9,6 +9,7 @@ type PerformanceMember = {
   name: string;
   role: string;
   activeProjects: number;
+  onHoldProjects: number;
   completedProjects: number;
   lastSeenAt: string | null;
 };
@@ -50,19 +51,20 @@ export function PerformancePresence({ members }: { members: PerformanceMember[] 
       <div className="border-b border-[#edf1f5] px-5 py-4">
         <h2 className="font-bold text-[#102a43]">Team presence and verified workload</h2>
         <p className="mt-1 text-xs text-[#829ab1]">
-          Online means the account recently checked in to QUOZIRA. It does not indicate Tawk.to availability or measure agent quality.
+          Online means the account recently checked in to QUOZIRA. Customer chat availability is managed separately in the Inbox.
         </p>
       </div>
       {sortedMembers.length === 0 ? (
         <p className="p-5 text-sm text-[#627d98]">No active workspace accounts are available.</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="bg-[#f8fafb] text-xs uppercase tracking-wide text-[#627d98]">
               <tr>
                 <th className="px-5 py-3 font-semibold">Workspace member</th>
                 <th className="px-5 py-3 font-semibold">Presence</th>
                 <th className="px-5 py-3 font-semibold">Active projects</th>
+                <th className="px-5 py-3 font-semibold">On hold</th>
                 <th className="px-5 py-3 font-semibold">Completed projects</th>
               </tr>
             </thead>
@@ -89,6 +91,7 @@ export function PerformancePresence({ members }: { members: PerformanceMember[] 
                       )}
                     </td>
                     <td className="px-5 py-4 text-[#486581]">{member.activeProjects}</td>
+                    <td className="px-5 py-4 text-[#486581]">{member.onHoldProjects}</td>
                     <td className="px-5 py-4 text-[#486581]">{member.completedProjects}</td>
                   </tr>
                 );

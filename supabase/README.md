@@ -56,12 +56,10 @@ The application sends invitations through Supabase Auth Admin from a server acti
 
 Never add this key to a `NEXT_PUBLIC_` variable, browser code, source control, or chat. The server action verifies the signed-in profile has the administrator role before using it.
 
-## Employee schedules and Tawk.to access
+## Employee schedules
 
 1. Apply `supabase/migrations/202612040001_employee_onboarding_schedule.sql` using Supabase **SQL Editor**.
 2. In QUOZIRA WORKSPACE, open **My Schedule** and use **Add a shift** to assign an employee a shift. Shift start/end values are converted from the manager's local browser time to UTC in the database; dates display in each viewer's local timezone.
-3. Invite each worker separately as an agent in Tawk.to. Workspace access does not automatically grant Tawk.to access.
-4. Employees can select **Tawk.to** from the workspace or their dashboard to open `https://dashboard.tawk.to` in a new tab. They sign in using the agent account you created in Tawk.to.
 
 ## Projects and employee communication
 
@@ -74,14 +72,7 @@ Never add this key to a `NEXT_PUBLIC_` variable, browser code, source control, o
    - `RESEND_FROM_EMAIL`: a sender address on the verified domain, such as `Quozira Workspace <notifications@your-domain.com>`.
 6. Redeploy after adding the variables. If they are not set, in-app messages and announcements still work, while email delivery reports that setup is missing.
 
-Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts must still be invited separately in Tawk.to; the workspace link opens the Tawk.to agent dashboard but cannot create or grant Tawk.to accounts.
-
-## Tawk.to widget and signed-in visitor identity
-
-1. Copy the property ID and widget ID from the Tawk.to widget embed code. Add them to Vercel as `NEXT_PUBLIC_TAWK_PROPERTY_ID` and `NEXT_PUBLIC_TAWK_WIDGET_ID`.
-2. In the Tawk.to property settings, create/rotate the Site API Key used for secure visitor identity. Add the new key as `TAWK_SITE_API_KEY` in Vercel only. Never put it in browser code or a `NEXT_PUBLIC_` variable. If a key has been pasted into chat, revoke it and use a replacement.
-3. Redeploy. The workspace loads the Tawk.to visitor chat widget and uses a server-generated HMAC signature to associate it with the signed-in Quozira user. The private key remains on the server.
-4. The **Tawk.to** menu item still opens the agent dashboard. Invite each worker as an individual Tawk.to agent separately; the embedded widget does not grant agent privileges.
+Never use `NEXT_PUBLIC_` for email or Supabase server secrets.
 
 ## Live updates, replies, and schedule editing
 
@@ -100,7 +91,7 @@ Never use `NEXT_PUBLIC_` for email or Supabase server secrets. Tawk.to accounts 
 5. Employees and managers can reply to reports visible to them. Administrators can see all reports. Report threads remain private to their reporter, recipient, and administrators.
 6. Administrators can create, edit, and delete departments and teams and assign employee department/team/supervisor relationships. Managers can view the structure but cannot change it.
 7. Administrators and managers can edit or delete announcements and schedules/projects within the organisation. New announcements create individual in-app notifications for other active workspace members.
-8. **Online** on Performance means a recent authenticated QUOZIRA check-in (within 90 seconds). It does not show whether an agent is available in Tawk.to. Performance workload totals use project records; they are not quality or productivity scores.
+8. **Online** on Performance means a recent authenticated QUOZIRA check-in (within 90 seconds). It does not show customer-chat availability; agents manage that separately in the Inbox. Performance workload totals use project records; they are not quality or productivity scores.
 
 Apply each migration only once and in order. If a previous migration failed partway through, stop and inspect the SQL Editor error before retrying; do not rerun earlier foundation migrations against a live database.
 

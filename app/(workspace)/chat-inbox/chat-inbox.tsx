@@ -19,6 +19,7 @@ interface ChatAgent {
   user_id: string;
   display_name: string | null;
   is_active: boolean;
+  last_seen_at: string | null;
 }
 
 interface Conversation {
@@ -109,6 +110,7 @@ export function ChatInbox({
   const [actionError, setActionError] = useState("");
   const [actionPending, setActionPending] = useState(false);
   const [isOnline, setIsOnline] = useState(false);
+  const [presencePending, setPresencePending] = useState(false);
   const [reply, setReply] = useState("");
   const onlineRef = useRef(false);
   const messageEndRef = useRef<HTMLDivElement>(null);
@@ -238,7 +240,7 @@ export function ChatInbox({
       setAgentCheckError("");
       const { data, error } = await supabase
         .from("chat_agents")
-        .select("user_id, display_name, is_active")
+        .select("user_id, display_name, is_active, last_seen_at")
         .eq("user_id", userId)
         .maybeSingle();
       if (!active) return;
@@ -253,6 +255,12 @@ export function ChatInbox({
         return;
       }
       setAgent(data as ChatAgent);
+      const lastSeenAt = data.last_seen_at ? Date.parse(data.last_seen_at) : Number.NaN;
+      const online = Number.isFinite(lastSeenAt)
+        && lastSeenAt <= Date.now() + 30_000
+        && Date.now() - lastSeenAt <= 120_000;
+      onlineRef.current = online;
+      setIsOnline(online);
       setAgentCheckComplete(true);
       await loadChat();
     }
@@ -360,29 +368,49 @@ export function ChatInbox({
 
   const togglePresence = async () => {
     setActionError("");
-    if (isOnline) {
-      const { error } = await supabase.rpc("chat_agent_go_offline");
-      if (error) {
-        setActionError(`You could not go offline: ${error.message}`);
+    setPresencePending(true);
+    try {
+      if (isOnline) {
+        const { error } = await supabase.rpc("chat_agent_go_offline");
+        if (error) {
+          setActionError(`You could not go offline: ${error.message}`);
+          return;
+        }
+        onlineRef.current = false;
+        setIsOnline(false);
         return;
       }
-      onlineRef.current = false;
-      setIsOnline(false);
-      return;
+      const { error } = await supabase.rpc("chat_agent_heartbeat");
+      if (error) {
+        setActionError(`You could not go online: ${error.message}`);
+        return;
+      }
+      onlineRef.current = true;
+      setIsOnline(true);
+    } catch (error) {
+      setActionError(`Your chat availability could not be changed: ${error instanceof Error ? error.message : "Please try again."}`);
+    } finally {
+      setPresencePending(false);
     }
-    const { error } = await supabase.rpc("chat_agent_heartbeat");
-    if (error) {
-      setActionError(`You could not go online: ${error.message}`);
-      return;
-    }
-    onlineRef.current = true;
-    setIsOnline(true);
   };
 
   useEffect(() => {
     if (!isOnline) return;
-    const heartbeat = window.setInterval(() => {
-      void supabase.rpc("chat_agent_heartbeat");
+    const heartbeat = window.setInterval(async () => {
+      try {
+        const { error } = await supabase.rpc("chat_agent_heartbeat");
+        if (error) {
+          setActionError(`Your online status could not be refreshed: ${error.message}`);
+        } else {
+          setActionError((current) =>
+            current.startsWith("Your online status could not be refreshed:") ? "" : current,
+          );
+        }
+      } catch (error) {
+        setActionError(
+          `Your online status could not be refreshed: ${error instanceof Error ? error.message : "Please check your connection."}`,
+        );
+      }
     }, 30_000);
     return () => window.clearInterval(heartbeat);
   }, [isOnline, supabase]);
@@ -576,12 +604,13 @@ export function ChatInbox({
           role="switch"
           aria-checked={isOnline}
           onClick={() => void togglePresence()}
+          disabled={presencePending}
           className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-white ${
             isOnline ? "bg-emerald-700 hover:bg-emerald-800" : "bg-[#1e3a5f] hover:bg-[#152b47]"
           }`}
         >
           <span className={`h-2.5 w-2.5 rounded-full ${isOnline ? "bg-emerald-200" : "bg-slate-300"}`} />
-          {isOnline ? "Online" : "Offline"}
+          {presencePending ? "Updating..." : isOnline ? "Online" : "Offline"}
         </button>
       </div>
 

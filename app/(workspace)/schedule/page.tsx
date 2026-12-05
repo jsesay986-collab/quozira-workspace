@@ -1,12 +1,9 @@
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
 import { MonthlySchedule } from "@/app/(workspace)/schedule/monthly-schedule";
 import { ShiftForm } from "@/app/(workspace)/schedule/shift-form";
 import { requireUser } from "@/lib/auth";
 
 export const instant = false;
-
-const tawkAgentUrl = "https://dashboard.tawk.to";
 
 export default async function SchedulePage() {
   const { supabase, profile } = await requireUser();
@@ -92,13 +89,10 @@ export default async function SchedulePage() {
           </p>
         </div>
         <Link
-          href={tawkAgentUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          href="/chat-inbox"
           className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9e2ec] bg-white px-4 text-sm font-semibold text-[#087f71] hover:bg-[#f8fafb]"
         >
-          Open Tawk.to
-          <ExternalLink size={16} />
+          Open Chat Inbox
         </Link>
       </div>
 
@@ -111,7 +105,7 @@ export default async function SchedulePage() {
 
       {!canManage && (
         <div className="mb-5 rounded-xl border border-[#bfe6df] bg-[#edfaf7] p-4 text-sm leading-6 text-[#315e58]">
-          Tawk.to opens in a separate tab. Your administrator must invite you as an agent in Tawk.to before you can view chats or reply.
+          Read and answer customer messages from the website in the Chat Inbox. If you cannot access it, ask an administrator to activate your chat-agent account.
         </div>
       )}
 

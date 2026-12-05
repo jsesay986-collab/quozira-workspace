@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, CalendarDays, ExternalLink, MessageCircleMore, Users } from "lucide-react";
+import { Activity, ArrowRight, CalendarDays, MessageCircleMore, Users } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 
 export const instant = false;
@@ -63,15 +63,13 @@ export default async function DashboardPage() {
               <h2 className="font-bold text-[#102a43]">Customer support</h2>
             </div>
             <p className="mt-3 text-sm leading-6 text-[#627d98]">
-              Open Tawk.to to view conversations and reply. Your administrator must also add your account as an agent in Tawk.to.
+              Read and reply to customer messages sent through the Quozira website chat.
             </p>
             <Link
-              href="https://dashboard.tawk.to"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/chat-inbox"
               className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-[#087f71] px-4 text-sm font-semibold text-white hover:bg-[#06695f]"
             >
-              Open Tawk.to <ExternalLink size={16} />
+              Open Chat Inbox <ArrowRight size={16} />
             </Link>
           </section>
         </div>
@@ -79,14 +77,32 @@ export default async function DashboardPage() {
     );
   }
 
-  const { count: employeeCount, error } = await supabase
-    .from("employees")
-    .select("id", { count: "exact", head: true })
-    .eq("employment_status", "active");
+  const [employeesResult, chatAgentResult] = await Promise.all([
+    supabase
+      .from("employees")
+      .select("id", { count: "exact", head: true })
+      .eq("employment_status", "active"),
+    supabase
+      .from("chat_agents")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle(),
+  ]);
+  let activeConversationValue = chatAgentResult.error ? "Unavailable" : "Chat access not set up";
+  if (chatAgentResult.data) {
+    const activeConversationsResult = await supabase
+      .from("chat_conversations")
+      .select("id", { count: "exact", head: true })
+      .neq("status", "closed");
+    activeConversationValue = activeConversationsResult.error
+      ? "Unavailable"
+      : String(activeConversationsResult.count ?? 0);
+  }
 
   const cards = [
-    { label: "Active employees", value: error ? "Unavailable" : String(employeeCount ?? 0), icon: Users, tone: "bg-[#e8f7f4] text-[#087f71]" },
-    { label: "Active conversations", value: "Unavailable", icon: MessageCircleMore, tone: "bg-[#edf4ff] text-[#3366cc]" },
+    { label: "Active employees", value: employeesResult.error ? "Unavailable" : String(employeesResult.count ?? 0), icon: Users, tone: "bg-[#e8f7f4] text-[#087f71]" },
+    { label: "Active conversations", value: activeConversationValue, icon: MessageCircleMore, tone: "bg-[#edf4ff] text-[#3366cc]", href: "/chat-inbox" },
     { label: "Recent activity", value: "No activity", icon: Activity, tone: "bg-[#fff4e5] text-[#b76e00]" },
   ];
 
@@ -99,8 +115,8 @@ export default async function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((card) => {
           const Icon = card.icon;
-          return (
-            <section key={card.label} className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm">
+          const content = (
+            <>
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm font-medium text-[#627d98]">{card.label}</p>
@@ -110,6 +126,20 @@ export default async function DashboardPage() {
                   <Icon size={20} />
                 </div>
               </div>
+              {card.href && <p className="mt-2 text-xs font-semibold text-[#1e3a5f]">Open Inbox</p>}
+            </>
+          );
+          return card.href ? (
+            <Link
+              key={card.label}
+              href={card.href}
+              className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm transition hover:border-[#9fb3c8] hover:shadow"
+            >
+              {content}
+            </Link>
+          ) : (
+            <section key={card.label} className="rounded-xl border border-[#e1e8ef] bg-white p-5 shadow-sm">
+              {content}
             </section>
           );
         })}
